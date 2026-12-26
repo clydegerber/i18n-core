@@ -30,11 +30,6 @@ public class GetResourceBundleRegistrar
     private static final GetResourceBundleRegistrar registrar = new GetResourceBundleRegistrar();
 
     /**
-     * Are we running under JPMS?
-     */
-    private static final boolean moduleMode = GetResourceBundleRegistrar.class.getModule().isNamed();
-
-    /**
      * A map to associate a GetResourceBundleCallback to a Module.
      */
     private final ConcurrentHashMap<Module, GetResourceBundleCallback> map;
@@ -57,7 +52,7 @@ public class GetResourceBundleRegistrar
     private void registerCallbackForModule(GetResourceBundleCallback callback)
     {
         Module module = callback.getClass().getModule();
-        if (!moduleMode)
+        if (!LibraryMode.MODULE_PATH)
         {
             // Classpath mode: first registration wins (all classes share the unnamed module)
             map.putIfAbsent(module, callback);
