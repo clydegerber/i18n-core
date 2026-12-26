@@ -220,7 +220,7 @@ public class LocalizationDelegate
      */
     private ResourceBundle loadBundle(Class<?> clazz)
     {
-        if (CLASS_PATH)
+        if (!LibraryMode.MODULE_PATH)
         {
             return ResourceBundle.getBundle(clazz.getName(), getBundleLocale(), clazz.getClassLoader(),
                     AssociativeResourceBundleControlProvider.CONTROL);
@@ -242,12 +242,6 @@ public class LocalizationDelegate
         // in module-info.java files and --add-opens and --add-reads options to the command line.
         return caller.getResourceBundle(clazz.getName(), getBundleLocale());
     }
-
-    /**
-     * Whether this library is on the class path rather than the module path. On the class path, bundles are
-     * loaded directly with the library's control; see the class description.
-     */
-    private static final boolean CLASS_PATH = !LocalizationDelegate.class.getModule().isNamed();
 
     /**
      * Updates the ResourceBundle for the object based on its current locale.
@@ -331,7 +325,7 @@ public class LocalizationDelegate
             hierarchy.add(clazz);
             clazz = clazz.getSuperclass();
             Module clazzModule = clazz.getModule();
-            if (clazzModule.isNamed() && clazzModule.equals(i18nModule)) break;
+            if (LibraryMode.MODULE_PATH && clazzModule.equals(i18nModule)) break;
         }
         // Reverse so base class is processed first
         Collections.reverse(hierarchy);
