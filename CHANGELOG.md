@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- On the class path, a `Localizable` now finds its bundles when the library is
+  loaded by a class loader other than the application class loader, as in a
+  Spring Boot executable jar, a web application's `WEB-INF/lib`, or an
+  application server that shares one copy of the library among applications.
+  Before, no bundle that relies on the `Bundle` suffix was found, including the
+  library's own logger messages, so the first use failed with an
+  `ExceptionInInitializerError`. The JDK looks for a
+  `ResourceBundleControlProvider` only on the application class path, so the
+  library now passes its control to `ResourceBundle.getBundle` directly, with
+  each class's own class loader. On the class path, `GetResourceBundleCallback`s
+  are no longer used.
+
 ## [1.5.0] - 2026-12-22
 
 ### Added

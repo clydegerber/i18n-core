@@ -61,18 +61,24 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * {@code Locale.setDefault(Locale.ROOT)} at startup.</p>
  *
  * <h2>Callback registration</h2>
- * <p>Bundles are loaded through the {@link GetResourceBundleCallback} registered with
- * {@link GetResourceBundleRegistrar} for the module of each class in the hierarchy. On the module path, each
- * module that contains {@code Localizable} classes must register a singleton callback before their bundles are
- * first loaded, typically in a static block:</p>
+ * <p>On the module path, bundles are loaded through the {@link GetResourceBundleCallback} registered with
+ * {@link GetResourceBundleRegistrar} for the module of each class in the hierarchy. Each module that contains
+ * {@code Localizable} classes must register a singleton callback before their bundles are first loaded,
+ * typically in a static block:</p>
  * <pre>{@code
  * static
  * {
  *     GetResourceBundleRegistrar.registerGetResourceBundleCallback(callback);
  * }
  * }</pre>
- * <p>A subclass in another module needs that module's callback as well. On the class path, every class is in the
- * unnamed module, which this library registers itself, so applications need not register a callback.</p>
+ * <p>A subclass in another module needs that module's callback as well.</p>
+ *
+ * <p>On the class path, callbacks are not used and applications need not register one. Each class's bundle is
+ * loaded with the class's own class loader and this library's {@link AssociativeResourceBundleControl}, passed
+ * to {@link ResourceBundle#getBundle(String, Locale, ClassLoader, ResourceBundle.Control)} directly. The JDK
+ * looks for a {@link java.util.spi.ResourceBundleControlProvider} only on the application class path, so
+ * relying on this library's provider would fail when a framework loads the library with a class loader of its
+ * own, as a Spring Boot executable jar or an application server does.</p>
  *
  * <p>The delegate is thread-safe. The initial locale is {@link Locale#getDefault()} at construction.</p>
  */
@@ -167,10 +173,12 @@ public class LocalizationDelegate
     }
 
     /**
-     * Get a NestedResourceBundle for the localizedObject and its current locale. Subclasses in different modules
-     * must ensure that a GetResourceBundleCallback from their module is registered with the GetResourceBundleRegistrar.
+     * Get a NestedResourceBundle for the localizedObject and its current locale. On the module path, subclasses in
+     * different modules must ensure that a GetResourceBundleCallback from their module is registered with the
+     * GetResourceBundleRegistrar.
      * @return A NestedResourceBundle associated with this object's class and locale.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException if no callback has been registered for the module.
+     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException on the module path, if no callback has been
+     *         registered for the module.
      */
     protected NestedResourceBundle getNestedResourceBundle()
     {
@@ -180,24 +188,9 @@ public class LocalizationDelegate
         {
             ResourceBundle delegate = null;
             clazz = c;
-            Module module = clazz.getModule();
-            GetResourceBundleCallback caller = GetResourceBundleRegistrar.getCallbackForModule(module);
-            if (null == caller)
-            {
-                NoCallbackRegisteredForModuleException ex = new NoCallbackRegisteredForModuleException(module.getName());
-                if (null != I18N_LOGGER) // Defer logging until initialization is complete
-                {
-                    I18N_LOGGER.log(System.Logger.Level.ERROR, "no.callback.for.module", module.getName(), ex);
-                }
-                throw ex;
-            }
             try
             {
-                // One might expect the following to work and eliminate the need for the callback:
-                // delegate = ResourceBundle.getBundle(clazz.getName(), getLocale(), module);
-                // That was not my experience, despite trying various combinations of "uses" and "opens" statements
-                // in module-info.java files and --add-opens and --add-reads options to the command line.
-                delegate = caller.getResourceBundle(clazz.getName(), getBundleLocale());
+                delegate = loadBundle(clazz);
             }
             catch (MissingResourceException e)
             {
@@ -216,6 +209,45 @@ public class LocalizationDelegate
                 clazz.getName(), null);
         return bundle;
     }
+
+    /**
+     * Load the bundle for one class in the hierarchy, for this object's locale.
+     * @param clazz The class whose bundle is loaded.
+     * @return The bundle.
+     * @throws MissingResourceException if the class has no bundle.
+     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException on the module path, if no callback has been
+     *         registered for the class's module.
+     */
+    private ResourceBundle loadBundle(Class<?> clazz)
+    {
+        if (CLASS_PATH)
+        {
+            return ResourceBundle.getBundle(clazz.getName(), getBundleLocale(), clazz.getClassLoader(),
+                    AssociativeResourceBundleControlProvider.CONTROL);
+        }
+        Module module = clazz.getModule();
+        GetResourceBundleCallback caller = GetResourceBundleRegistrar.getCallbackForModule(module);
+        if (null == caller)
+        {
+            NoCallbackRegisteredForModuleException ex = new NoCallbackRegisteredForModuleException(module.getName());
+            if (null != I18N_LOGGER) // Defer logging until initialization is complete
+            {
+                I18N_LOGGER.log(System.Logger.Level.ERROR, "no.callback.for.module", module.getName(), ex);
+            }
+            throw ex;
+        }
+        // One might expect the following to work and eliminate the need for the callback:
+        // delegate = ResourceBundle.getBundle(clazz.getName(), getLocale(), module);
+        // That was not my experience, despite trying various combinations of "uses" and "opens" statements
+        // in module-info.java files and --add-opens and --add-reads options to the command line.
+        return caller.getResourceBundle(clazz.getName(), getBundleLocale());
+    }
+
+    /**
+     * Whether this library is on the class path rather than the module path. On the class path, bundles are
+     * loaded directly with the library's control; see the class description.
+     */
+    private static final boolean CLASS_PATH = !LocalizationDelegate.class.getModule().isNamed();
 
     /**
      * Updates the ResourceBundle for the object based on its current locale.
