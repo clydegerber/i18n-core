@@ -8,7 +8,7 @@
 
     <name>i18n-core</name>
     <description>A Java framework for internationalization that provides interfaces to identify localizable classes, an event mechanism to support dynamic locale selection, polymorphic resource inheritance, and use of complex resource objects defined in JSON or XML files.</description>
-    <url>https://github.com/clydegerber/i18n-core</url>
+    <url>https://javai18n.dev/libraries/core/</url>
 
     <licenses>
         <license>
