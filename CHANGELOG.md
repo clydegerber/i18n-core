@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.5.1] - 2026-12-26
 
 ### Fixed
 
@@ -19,6 +19,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   library now passes its control to `ResourceBundle.getBundle` directly, with
   each class's own class loader. On the class path, `GetResourceBundleCallback`s
   are no longer used.
+
+### Changed
+
+- The project URL in the POM, which Maven Central shows, now points to the
+  documentation site, https://javai18n.dev/libraries/core/. The README links to
+  it too.
+- `LICENSE` now contains the official Apache License 2.0 text. The license
+  itself is unchanged.
+- Upgraded the Maven source plugin from 3.4.0 to 3.5.0. Build-time only, with no
+  effect on consumers of this library.
 
 ## [1.5.0] - 2026-12-22
 
