@@ -154,6 +154,10 @@ public class AssociativeResourceBundleControl extends Control
      * that exists with the time the bundle was loaded. Like the JDK's implementation, it reports false if no file
      * is found or its time cannot be read.</p>
      *
+     * <p>Reloading applies only on the class path. In a named module, {@link java.util.ResourceBundle#getBundle}
+     * does not accept a control, and bundles found through a
+     * {@link java.util.spi.ResourceBundleProvider} are cached without expiring.</p>
+     *
      * @param baseName The base bundle name of the resource bundle, without a suffix.
      * @param locale The locale for which the bundle was loaded.
      * @param format The format of the cached bundle, one of the strings {@link #getFormats} returns.
