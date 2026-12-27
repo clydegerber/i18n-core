@@ -96,12 +96,17 @@ public class LocalizableLogger implements Localizable, System.Logger
      * Constructs a new LocalizableLogger for the specified name with the default Locale.
      * Subclasses in other modules can use this constructor to create loggers whose resource
      * bundles are resolved from the subclass's module.
+     *
+     * <p>A logger always starts with the JVM's default locale, {@link Locale#getDefault()}, and ignores
+     * {@link LocalizationSettings#getInitialLocaleSource()}. In a server that supplies each new object's locale
+     * from the current request, a logger is often created once, by whichever request first uses its class, and
+     * the language of the log should not depend on that request.</p>
      * @param name the name of the logger.
      */
     protected LocalizableLogger(String name)
     {
         this.name = name;
-        delegate = new LocalizationDelegate(this);
+        delegate = new LocalizationDelegate(this, Locale.getDefault());
     }
 
     /**
