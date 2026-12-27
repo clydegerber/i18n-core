@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- A subclass of `AssociativeResourceBundleProvider`, such as the one a module
+  declares with `provides`, now reads bundles from its own module, as the JDK's
+  `AbstractResourceBundleProvider` does. It read them from the module that called
+  `ResourceBundle.getBundle`, so on the module path it found nothing when a
+  framework made the call, for example Spring's `ResourceBundleMessageSource`.
+  Calls through the callbacks registered with `GetResourceBundleRegistrar` come
+  from the provider's own module, so they are unaffected, and an instance of
+  `AssociativeResourceBundleProvider` itself still reads from the calling module.
+
 ## [1.5.1] - 2026-12-26
 
 ### Fixed

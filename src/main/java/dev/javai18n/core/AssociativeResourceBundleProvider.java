@@ -26,6 +26,12 @@ import java.lang.StackWalker.Option;
  * associated with a baseName. The association is done by adding a suffix ("Bundle" is the default) to the
  * baseName and searching for a java class, JSON file, XML file or properties file that matches the
  * constructed name.
+ *
+ * <p>A subclass, such as the one a module declares with {@code provides}, reads bundles from its own module,
+ * following the convention of {@link AbstractResourceBundleProvider}. The bundles are therefore found whichever
+ * module calls {@link ResourceBundle#getBundle(String, Locale)}, for example a framework such as Spring, provided
+ * that the module opens the packages that contain them. An instance of this class itself, rather than a subclass,
+ * reads bundles from the module of the code that calls {@link #getBundle}.</p>
  */
 public class AssociativeResourceBundleProvider extends AbstractResourceBundleProvider
 {
@@ -35,7 +41,8 @@ public class AssociativeResourceBundleProvider extends AbstractResourceBundlePro
     private final AssociativeResourceBundleLocator locator;
 
     /**
-     * Return a ResourceBundle found by appending this provider's suffix to the baseName, or null.
+     * Return a ResourceBundle found by appending this provider's suffix to the baseName, or null. A subclass looks
+     * in its own module; an instance of this class itself looks in the module of the code that calls this method.
      *
      * @param baseName
      *        The baseName of the desired resource bundle to which this provider's suffix will be appended prior to
@@ -49,8 +56,21 @@ public class AssociativeResourceBundleProvider extends AbstractResourceBundlePro
     @Override
     public ResourceBundle getBundle(String baseName, Locale locale)
     {
-        // Get the module of the caller class
-        Module callerModule = STACK_WALKER.walk(s ->
+        Module module = (AssociativeResourceBundleProvider.class == getClass())
+                ? callerModule() : getClass().getModule();
+        return locator.getBundle(baseName, locale, new ResourceStreamLoader(module));
+    }
+
+    /**
+     * Return the module of the code that called {@link #getBundle}: the first class on the stack that is not in a
+     * JDK module or in this library's module, other than {@link ModuleResourceBundleCallback}.
+     *
+     * @return The caller's module.
+     * @throws IllegalStateException if no such class is on the stack.
+     */
+    private static Module callerModule()
+    {
+        return STACK_WALKER.walk(s ->
             s.map(StackWalker.StackFrame::getDeclaringClass)
              .filter(c ->
              {
@@ -64,7 +84,6 @@ public class AssociativeResourceBundleProvider extends AbstractResourceBundlePro
              .findFirst()
              .orElseThrow(() -> new IllegalStateException("Unable to identify caller module"))
              .getModule());
-        return locator.getBundle(baseName, locale, new ResourceStreamLoader(callerModule));
     }
 
     /**
