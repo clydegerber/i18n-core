@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Calls through the callbacks registered with `GetResourceBundleRegistrar` come
   from the provider's own module, so they are unaffected, and an instance of
   `AssociativeResourceBundleProvider` itself still reads from the calling module.
+- On the module path, `AssociativeResourceBundleProvider` now finds the same
+  bundles as `AssociativeResourceBundleControl` does on the class path. It tried
+  only its own suffix. It now also tries the default suffix, `Bundle`, and the
+  base name without a suffix, in the same order as the control.
 
 ## [1.5.1] - 2026-12-26
 
