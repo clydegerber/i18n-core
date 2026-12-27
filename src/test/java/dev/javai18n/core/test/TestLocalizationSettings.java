@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.ResourceBundle;
 import dev.javai18n.core.Localizable;
 import dev.javai18n.core.LocalizableLogger;
+import dev.javai18n.core.LocalizationDelegate;
 import dev.javai18n.core.LocalizationSettings;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -158,6 +159,22 @@ public class TestLocalizationSettings
         assertEquals(SUPER_FR, new LocalizableSuper().getResourceBundle().getString("key1"));
         LocalizationSettings.setInitialLocaleSource(() -> null);
         assertEquals(Locale.getDefault(), new LocalizableSuper().getBundleLocale());
+    }
+
+    /**
+     * Tests that a locale given to the constructor is used in place of the initial locale source, and that null is
+     * rejected.
+     */
+    @Test
+    public void testConstructorLocale()
+    {
+        LocalizationSettings.setInitialLocaleSource(() -> Locale.GERMAN);
+        FallbackLocalizable localizable = new FallbackLocalizable(Locale.FRENCH);
+        assertEquals(Locale.FRENCH, localizable.getBundleLocale());
+        assertEquals(JSON_FR, localizable.getResourceBundle().getString("key1"));
+        assertEquals(Locale.FRENCH, new LocalizationDelegate(localizable, Locale.FRENCH).getBundleLocale());
+        assertThrows(NullPointerException.class, () -> new FallbackLocalizable(null));
+        assertThrows(NullPointerException.class, () -> new LocalizationDelegate(localizable, null));
     }
 
     /**

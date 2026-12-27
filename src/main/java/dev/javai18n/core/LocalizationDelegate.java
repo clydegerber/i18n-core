@@ -82,7 +82,8 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * own, as a Spring Boot executable jar or an application server does.</p>
  *
  * <p>The delegate is thread-safe. Its initial locale is {@link LocalizationSettings#getInitialLocale()} at
- * construction, which is {@link Locale#getDefault()} unless the application has set another source.</p>
+ * construction, which is {@link Locale#getDefault()} unless the application has set another source, or the locale
+ * given to {@link #LocalizationDelegate(Localizable, Locale)}.</p>
  */
 public class LocalizationDelegate
 {
@@ -381,13 +382,16 @@ public class LocalizationDelegate
     }
 
     /**
-     * Construct a LocalizationDelegate with an initial locale that does not come from
-     * {@link LocalizationSettings#getInitialLocale()}.
+     * Construct a LocalizationDelegate with the given initial locale rather than the one from
+     * {@link LocalizationSettings#getInitialLocale()}. This suits an object created for a locale that is known
+     * where it is created, such as a request's locale passed to work done on another thread.
      * @param localizedObject A Localizable for which this delegate handles Localizable functionality.
      * @param initialLocale The delegate's initial locale.
+     * @throws NullPointerException if initialLocale is null.
      */
-    LocalizationDelegate(Localizable localizedObject, Locale initialLocale)
+    public LocalizationDelegate(Localizable localizedObject, Locale initialLocale)
     {
+        if (null == initialLocale) throw new NullPointerException("initialLocale is null");
         this.localizedObject = localizedObject;
         this.locale = initialLocale;
         this.classHierarchy = computeClassHierarchy();

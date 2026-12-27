@@ -15,9 +15,28 @@
  */
 package dev.javai18n.core.test;
 
+import java.util.Locale;
+
 /**
  * A Localizable class with JSON bundles for the root locale and French, used to test the fallback locale.
  */
 public class FallbackLocalizable extends BaseLocalizable
 {
+    /**
+     * Construct a FallbackLocalizable whose initial locale comes from LocalizationSettings.
+     */
+    public FallbackLocalizable()
+    {
+        super();
+    }
+
+    /**
+     * Construct a FallbackLocalizable with the given initial locale.
+     *
+     * @param locale The initial locale.
+     */
+    public FallbackLocalizable(Locale locale)
+    {
+        super(locale);
+    }
 }
