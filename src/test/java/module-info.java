@@ -53,4 +53,6 @@ module dev.javai18n.core.test
     provides dev.javai18n.core.test.spi.XmlPropertiesProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
     uses dev.javai18n.core.test.spi.FallbackLocalizableProvider;
     provides dev.javai18n.core.test.spi.FallbackLocalizableProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
+    uses dev.javai18n.core.test.spi.SerializableLocalizableProvider;
+    provides dev.javai18n.core.test.spi.SerializableLocalizableProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
 }
