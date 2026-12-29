@@ -260,14 +260,16 @@ public class LocalizationDelegate implements Serializable
                     AssociativeResourceBundleControlProvider.CONTROL);
         }
         Module module = clazz.getModule();
-        AssociativeResourceBundleProvider provider = ModuleBundleLookup.providerFor(module);
-        if (null != provider)
-        {
-            return ModuleBundleLookup.getBundle(provider, clazz.getName(), locale);
-        }
         GetResourceBundleCallback caller = GetResourceBundleRegistrar.getCallbackForModule(module);
         if (null == caller)
         {
+            // A registered callback comes first, so that a module that has one keeps the JDK's cache, which
+            // ResourceBundle.clearCache clears. Otherwise the module's provider, if it declares one as a service.
+            AssociativeResourceBundleProvider provider = ModuleBundleLookup.providerFor(module);
+            if (null != provider)
+            {
+                return ModuleBundleLookup.getBundle(provider, clazz.getName(), locale);
+            }
             NoCallbackRegisteredForModuleException ex = new NoCallbackRegisteredForModuleException(module.getName());
             if (null != I18N_LOGGER) // Defer logging until initialization is complete
             {
