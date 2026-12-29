@@ -79,6 +79,12 @@ public class NamespaceBundleLoader
     private ClassLoader isolatedLoader;
 
     /**
+     * On the module path, the provider that the module containing the base name's package declares as a service,
+     * among those {@link #preparedFor} can see, or null if there is none.
+     */
+    private AssociativeResourceBundleProvider moduleProvider;
+
+    /**
      * Construct a loader for the bundles that share a base name, with this library's default control, falling back
      * as {@link LocalizationSettings} says.
      *
@@ -161,15 +167,12 @@ public class NamespaceBundleLoader
         if (null == fallback) fallback = Locale.ROOT;
         if (LibraryMode.MODULE_PATH)
         {
-            int lastDot = baseName.lastIndexOf('.');
-            AssociativeResourceBundleProvider provider = (0 < lastDot)
-                    ? ModuleBundleLookup.providerFor(baseName.substring(0, lastDot), loader) : null;
+            AssociativeResourceBundleProvider provider = prepareModule(loader);
             if (null != provider)
             {
                 return BundleFallback.load(baseName, locale, fallback,
                         l -> ModuleBundleLookup.getBundle(provider, baseName, l));
             }
-            prepareModule(loader);
             return BundleFallback.load(baseName, locale, fallback, l -> ResourceBundle.getBundle(baseName, l));
         }
         ClassLoader isolated = isolate(loader);
@@ -195,16 +198,23 @@ public class NamespaceBundleLoader
     }
 
     /**
-     * On the module path, let this library's module use the provider interface for the base name, if the given
-     * class loader can load it, so that ResourceBundle.getBundle, called from this module, finds its providers.
+     * On the module path, find the provider that the module containing the base name's package declares as a
+     * service. If there is none, let this library's module use the provider interface for the base name, if the
+     * given class loader can load it, so that ResourceBundle.getBundle, called from this module, finds its providers.
      *
      * @param loader The class loader.
+     * @return The provider the module declares as a service, or null.
      */
-    private synchronized void prepareModule(ClassLoader loader)
+    private synchronized AssociativeResourceBundleProvider prepareModule(ClassLoader loader)
     {
-        if (loader == preparedFor) return;
+        if (loader == preparedFor) return moduleProvider;
+        moduleProvider = null;
         int lastDot = baseName.lastIndexOf('.');
         if (0 < lastDot)
+        {
+            moduleProvider = ModuleBundleLookup.providerFor(baseName.substring(0, lastDot), loader);
+        }
+        if (0 < lastDot && null == moduleProvider)
         {
             String providerName = baseName.substring(0, lastDot) + ".spi." + baseName.substring(lastDot + 1)
                     + "Provider";
@@ -218,5 +228,6 @@ public class NamespaceBundleLoader
             }
         }
         preparedFor = loader;
+        return moduleProvider;
     }
 }

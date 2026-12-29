@@ -265,7 +265,7 @@ public class LocalizationDelegate implements Serializable
         {
             // A registered callback comes first, so that a module that has one keeps the JDK's cache, which
             // ResourceBundle.clearCache clears. Otherwise the module's provider, if it declares one as a service.
-            AssociativeResourceBundleProvider provider = ModuleBundleLookup.providerFor(module);
+            AssociativeResourceBundleProvider provider = ModuleBundleLookup.providerFor(clazz);
             if (null != provider)
             {
                 return ModuleBundleLookup.getBundle(provider, clazz.getName(), locale);

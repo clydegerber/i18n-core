@@ -17,16 +17,15 @@ package dev.javai18n.core;
 
 import java.util.Collections;
 import java.util.Enumeration;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.MissingResourceException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.ServiceLoader;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.WeakHashMap;
 
 /**
  * On the module path, loads bundles through the {@link AssociativeResourceBundleProvider} that a module declares as
@@ -35,10 +34,13 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>A module's provider answers for the base names in that module's packages. For each candidate locale, from the
  * most specific to the root locale, it reads the bundle for exactly that locale, and the bundles found are chained
- * from the root locale up, as ResourceBundle.getBundle chains them. Bundles are cached until {@link #clearCache()}.
- * </p>
+ * from the root locale up, as ResourceBundle.getBundle chains them. Each provider caches the bundles it loads for
+ * the time its {@link AssociativeResourceBundleProvider#getTimeToLive(String, Locale)} gives, or until
+ * {@link #clearCache()}.</p>
  *
- * <p>PROTOTYPE: package-private, to answer whether the approach works before it becomes public API.</p>
+ * <p>There is one instance of each provider class, kept with that class, and the provider for a Localizable class is
+ * kept with that class, both in a ClassValue. Nothing here holds a provider, or so its class loader, strongly, so an
+ * application server can unload an application whose module declares a provider.</p>
  */
 final class ModuleBundleLookup
 {
@@ -49,49 +51,63 @@ final class ModuleBundleLookup
             ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_DEFAULT);
 
     /**
-     * For each module layer, the provider each module declares.
+     * The one instance of each provider class, so that every lookup through a provider shares its cache.
      */
-    private static final Map<ModuleLayer, Map<Module, AssociativeResourceBundleProvider>> BY_LAYER =
-            new ConcurrentHashMap<>();
+    private static final ClassValue<AssociativeResourceBundleProvider> INSTANCES = new ClassValue<>()
+    {
+        @Override
+        protected AssociativeResourceBundleProvider computeValue(Class<?> type)
+        {
+            return ServiceLoader.load(type.getModule().getLayer(), AssociativeResourceBundleProvider.class).stream()
+                    .filter(provider -> provider.type() == type)
+                    .findFirst()
+                    .map(ServiceLoader.Provider::get)
+                    .orElseThrow();
+        }
+    };
 
     /**
-     * For each class loader, the provider for each package of the modules that declare one.
+     * The provider that each class's module declares as a service, if it declares one.
      */
-    private static final Map<ClassLoader, Map<String, AssociativeResourceBundleProvider>> BY_LOADER =
-            new ConcurrentHashMap<>();
+    private static final ClassValue<Optional<AssociativeResourceBundleProvider>> BY_CLASS = new ClassValue<>()
+    {
+        @Override
+        protected Optional<AssociativeResourceBundleProvider> computeValue(Class<?> clazz)
+        {
+            Module module = clazz.getModule();
+            ModuleLayer layer = module.getLayer();
+            if (null == layer) return Optional.empty();
+            return ServiceLoader.load(layer, AssociativeResourceBundleProvider.class).stream()
+                    .filter(provider -> provider.type().getModule() == module)
+                    .findFirst()
+                    .map(provider -> INSTANCES.get(provider.type()));
+        }
+    };
 
     /**
-     * The bundles loaded, by provider, base name and requested locale.
+     * The providers that have cached bundles, weakly held, so that {@link #clearCache()} can reach their caches.
      */
-    private static final Map<List<Object>, ResourceBundle> BUNDLES = new ConcurrentHashMap<>();
+    private static final Set<AssociativeResourceBundleProvider> PROVIDERS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     private ModuleBundleLookup()
     {
     }
 
     /**
-     * Return the provider that a module declares as a service, if it declares one.
+     * Return the provider that a class's module declares as a service, if it declares one.
      *
-     * @param module The module.
+     * @param clazz The class.
      * @return The provider, or null.
      */
-    static AssociativeResourceBundleProvider providerFor(Module module)
+    static AssociativeResourceBundleProvider providerFor(Class<?> clazz)
     {
-        ModuleLayer layer = module.getLayer();
-        if (null == layer) return null;
-        Map<Module, AssociativeResourceBundleProvider> providers = BY_LAYER.get(layer);
-        if (null == providers)
-        {
-            // Not computeIfAbsent: creating a provider could itself look a bundle up.
-            providers = providersIn(layer);
-            BY_LAYER.putIfAbsent(layer, providers);
-        }
-        return providers.get(module);
+        return BY_CLASS.get(clazz).orElse(null);
     }
 
     /**
-     * Return the provider for the module that contains a package, among the modules whose providers a class loader
-     * can see.
+     * Return the provider for the module that contains a package, among the providers a class loader can see.
+     * The caller keeps the result for as long as it keeps the class loader.
      *
      * @param packageName The package.
      * @param loader The class loader.
@@ -99,13 +115,15 @@ final class ModuleBundleLookup
      */
     static AssociativeResourceBundleProvider providerFor(String packageName, ClassLoader loader)
     {
-        Map<String, AssociativeResourceBundleProvider> packages = BY_LOADER.get(loader);
-        if (null == packages)
-        {
-            packages = packagesFor(loader);
-            BY_LOADER.putIfAbsent(loader, packages);
-        }
-        return packages.get(packageName);
+        return ServiceLoader.load(AssociativeResourceBundleProvider.class, loader).stream()
+                .filter(provider ->
+                {
+                    Module module = provider.type().getModule();
+                    return module.isNamed() && module.getPackages().contains(packageName);
+                })
+                .findFirst()
+                .map(provider -> INSTANCES.get(provider.type()))
+                .orElse(null);
     }
 
     /**
@@ -120,9 +138,10 @@ final class ModuleBundleLookup
      */
     static ResourceBundle getBundle(AssociativeResourceBundleProvider provider, String baseName, Locale locale)
     {
-        List<Object> key = List.of(provider, baseName, locale);
-        ResourceBundle cached = BUNDLES.get(key);
-        if (null != cached) return cached;
+        List<Object> key = List.of(baseName, locale);
+        Cached cached = provider.moduleBundles.get(key);
+        if (null != cached && !cached.isExpired()) return cached.bundle();
+        long timeToLive = provider.getTimeToLive(baseName, locale);
         List<Locale> candidates = CANDIDATES.getCandidateLocales(baseName, locale);
         ResourceBundle chain = null;
         for (int i = candidates.size() - 1; i >= 0; i--)
@@ -133,46 +152,50 @@ final class ModuleBundleLookup
         }
         if (null == chain)
         {
+            String module = provider.getClass().getModule().getName();
             throw new MissingResourceException("No bundle for " + baseName + " in locale " + locale
-                    + " from the provider of module " + provider.getClass().getModule().getName(), baseName, "");
+                    + " from the provider of module " + module + ". If the bundle files exist, check that module "
+                    + module + " opens their package to dev.javai18n.core.", baseName, "");
         }
-        ResourceBundle previous = BUNDLES.putIfAbsent(key, chain);
-        return (null != previous) ? previous : chain;
+        if (ResourceBundle.Control.TTL_DONT_CACHE == timeToLive)
+        {
+            provider.moduleBundles.remove(key);
+        }
+        else
+        {
+            long expiresAt = (0 <= timeToLive) ? System.nanoTime() + timeToLive * 1_000_000L : Long.MAX_VALUE;
+            provider.moduleBundles.put(key, new Cached(chain, expiresAt));
+            PROVIDERS.add(provider);
+        }
+        return chain;
     }
 
     /**
-     * Forget the bundles loaded, so that they are read again.
+     * Forget the bundles that every provider has cached, so that they are read again.
      */
     static void clearCache()
     {
-        BUNDLES.clear();
-    }
-
-    private static Map<Module, AssociativeResourceBundleProvider> providersIn(ModuleLayer layer)
-    {
-        Map<Module, AssociativeResourceBundleProvider> providers = new HashMap<>();
-        for (AssociativeResourceBundleProvider provider
-                : ServiceLoader.load(layer, AssociativeResourceBundleProvider.class))
+        synchronized (PROVIDERS)
         {
-            providers.putIfAbsent(provider.getClass().getModule(), provider);
-        }
-        return providers;
-    }
-
-    private static Map<String, AssociativeResourceBundleProvider> packagesFor(ClassLoader loader)
-    {
-        Map<String, AssociativeResourceBundleProvider> packages = new HashMap<>();
-        for (AssociativeResourceBundleProvider provider
-                : ServiceLoader.load(AssociativeResourceBundleProvider.class, loader))
-        {
-            Module module = provider.getClass().getModule();
-            if (!module.isNamed()) continue;
-            for (String packageName : module.getPackages())
+            for (AssociativeResourceBundleProvider provider : PROVIDERS)
             {
-                packages.putIfAbsent(packageName, provider);
+                provider.moduleBundles.clear();
             }
         }
-        return packages;
+    }
+
+    /**
+     * A cached bundle and the time, from {@link System#nanoTime()}, when it expires.
+     *
+     * @param bundle The bundle.
+     * @param expiresAt When it expires, or {@link Long#MAX_VALUE} if it doesn't.
+     */
+    record Cached(ResourceBundle bundle, long expiresAt)
+    {
+        boolean isExpired()
+        {
+            return Long.MAX_VALUE != expiresAt && 0 <= System.nanoTime() - expiresAt;
+        }
     }
 
     /**

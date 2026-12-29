@@ -1,0 +1,265 @@
+/*
+ * Copyright 2026 Clyde Gerber
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package dev.javai18n.core.test;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.module.Configuration;
+import java.lang.module.ModuleDescriptor;
+import java.lang.module.ModuleFinder;
+import java.lang.module.ModuleReader;
+import java.lang.module.ModuleReference;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.ResourceBundle;
+import java.util.Set;
+import java.util.stream.Stream;
+import dev.javai18n.core.AssociativeResourceBundleProvider;
+import dev.javai18n.core.Localizable;
+import dev.javai18n.core.LocalizationSettings;
+import dev.javai18n.core.NamespaceBundleLoader;
+import dev.javai18n.core.test.servicemodule.ServiceBundles;
+import dev.javai18n.core.test.servicemodule.ServiceGreeter;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * Tests a module that declares {@code provides dev.javai18n.core.AssociativeResourceBundleProvider with ...} and
+ * nothing else for this library: no provider interface per base name, no {@code uses} declaration and no
+ * GetResourceBundleCallback. The module is defined at run time in a new module layer, from a directory that holds
+ * copies of {@link ServiceBundles} and {@link ServiceGreeter} and bundle files the tests can change. The tests run on
+ * the module path only.
+ */
+public class TestModuleServiceProvider
+{
+    private static final String MODULE = "servicemodule";
+
+    private static final String CLASS_PACKAGE = "dev.javai18n.core.test.servicemodule";
+
+    /**
+     * A package that contains only bundle files, no classes.
+     */
+    private static final String TEXT_PACKAGE = "dev.javai18n.core.test.servicetext";
+
+    private static final String TEXT_BASE_NAME = TEXT_PACKAGE + ".messages";
+
+    @TempDir
+    private Path dir;
+
+    private ClassLoader loader;
+
+    private ModuleLayer layer;
+
+    /**
+     * Construct the test.
+     */
+    public TestModuleServiceProvider()
+    {
+    }
+
+    /**
+     * Define the module in a new layer, with its classes and bundle files in a temporary directory.
+     *
+     * @throws IOException if the module's files cannot be written.
+     */
+    @BeforeEach
+    public void setUp() throws IOException
+    {
+        assumeTrue(getClass().getModule().isNamed(), "Providers are used only on the module path");
+        copyClass(ServiceBundles.class);
+        copyClass(ServiceGreeter.class);
+        write(CLASS_PACKAGE, "ServiceGreeterBundle.json", "{ \"greeting\": \"Hello\" }");
+        write(CLASS_PACKAGE, "ServiceGreeterBundle_fr.json", "{ \"greeting\": \"Bonjour\" }");
+        write(TEXT_PACKAGE, "messagesBundle.json", "{ \"greeting\": \"first\" }");
+        ModuleDescriptor descriptor = ModuleDescriptor.newModule(MODULE)
+                .requires("dev.javai18n.core")
+                .exports(CLASS_PACKAGE)
+                .opens(CLASS_PACKAGE, Set.of("dev.javai18n.core"))
+                .opens(TEXT_PACKAGE, Set.of("dev.javai18n.core"))
+                .provides(AssociativeResourceBundleProvider.class.getName(), List.of(ServiceBundles.class.getName()))
+                .build();
+        ModuleLayer parent = getClass().getModule().getLayer();
+        Configuration configuration = parent.configuration()
+                .resolve(finder(descriptor), ModuleFinder.of(), Set.of(MODULE));
+        layer = parent.defineModulesWithOneLoader(configuration, getClass().getClassLoader());
+        loader = layer.findLoader(MODULE);
+    }
+
+    /**
+     * Restore the settings and clear the property and this library's cache.
+     */
+    @AfterEach
+    public void tearDown()
+    {
+        System.clearProperty(ServiceBundles.TTL_PROPERTY);
+        LocalizationSettings.restoreDefaults();
+        AssociativeResourceBundleProvider.clearCache();
+    }
+
+    /**
+     * A Localizable class in the module finds its bundles without a callback.
+     *
+     * @throws Exception if the class cannot be created.
+     */
+    @Test
+    public void testLocalizableWithoutCallback() throws Exception
+    {
+        LocalizationSettings.setFallbackLocaleSource(() -> Locale.ROOT);
+        assertEquals("Bonjour", greeter(Locale.FRENCH).getResourceBundle().getString("greeting"));
+        assertEquals("Hello", greeter(Locale.JAPANESE).getResourceBundle().getString("greeting"));
+    }
+
+    /**
+     * NamespaceBundleLoader finds a bundle in a package that contains no classes.
+     */
+    @Test
+    public void testPackageWithOnlyBundles()
+    {
+        assertEquals("first", text().getString("greeting"));
+    }
+
+    /**
+     * By default a bundle stays cached until clearCache.
+     *
+     * @throws IOException if the bundle file cannot be changed.
+     */
+    @Test
+    public void testClearCache() throws IOException
+    {
+        ResourceBundle first = text();
+        write(TEXT_PACKAGE, "messagesBundle.json", "{ \"greeting\": \"second\" }");
+        assertSame(first, text());
+        AssociativeResourceBundleProvider.clearCache();
+        assertEquals("second", text().getString("greeting"));
+    }
+
+    /**
+     * A bundle whose time to live has passed is read again.
+     *
+     * @throws Exception if the bundle file cannot be changed.
+     */
+    @Test
+    public void testTimeToLive() throws Exception
+    {
+        System.setProperty(ServiceBundles.TTL_PROPERTY, "50");
+        assertEquals("first", text().getString("greeting"));
+        write(TEXT_PACKAGE, "messagesBundle.json", "{ \"greeting\": \"second\" }");
+        assertEquals("first", text().getString("greeting"));
+        Thread.sleep(100);
+        assertEquals("second", text().getString("greeting"));
+    }
+
+    /**
+     * A time to live of TTL_DONT_CACHE reads the bundle at every lookup.
+     *
+     * @throws IOException if the bundle file cannot be changed.
+     */
+    @Test
+    public void testDontCache() throws IOException
+    {
+        System.setProperty(ServiceBundles.TTL_PROPERTY, String.valueOf(ResourceBundle.Control.TTL_DONT_CACHE));
+        assertEquals("first", text().getString("greeting"));
+        write(TEXT_PACKAGE, "messagesBundle.json", "{ \"greeting\": \"second\" }");
+        assertEquals("second", text().getString("greeting"));
+    }
+
+    private ResourceBundle text()
+    {
+        return new NamespaceBundleLoader(TEXT_BASE_NAME).getBundle(Locale.ROOT, loader);
+    }
+
+    private Localizable greeter(Locale locale) throws Exception
+    {
+        Class<?> greeter = loader.loadClass(ServiceGreeter.class.getName());
+        assertEquals(MODULE, greeter.getModule().getName());
+        return (Localizable) greeter.getConstructor(Locale.class).newInstance(locale);
+    }
+
+    private void copyClass(Class<?> clazz) throws IOException
+    {
+        Path file = dir.resolve(clazz.getName().replace('.', '/') + ".class");
+        Files.createDirectories(file.getParent());
+        try (InputStream in = clazz.getResourceAsStream(clazz.getSimpleName() + ".class"))
+        {
+            Files.copy(in, file);
+        }
+    }
+
+    private void write(String packageName, String name, String content) throws IOException
+    {
+        Path file = dir.resolve(packageName.replace('.', '/')).resolve(name);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content);
+    }
+
+    /**
+     * A finder for the module, whose reader reads the temporary directory, so that changed files are read again.
+     */
+    private ModuleFinder finder(ModuleDescriptor descriptor)
+    {
+        ModuleReference reference = new ModuleReference(descriptor, dir.toUri())
+        {
+            @Override
+            public ModuleReader open()
+            {
+                return new ModuleReader()
+                {
+                    @Override
+                    public Optional<URI> find(String name)
+                    {
+                        Path file = dir.resolve(name);
+                        return Files.isRegularFile(file) ? Optional.of(file.toUri()) : Optional.empty();
+                    }
+
+                    @Override
+                    public Stream<String> list() throws IOException
+                    {
+                        return Files.walk(dir).filter(Files::isRegularFile)
+                                .map(file -> dir.relativize(file).toString().replace('\\', '/'));
+                    }
+
+                    @Override
+                    public void close()
+                    {
+                    }
+                };
+            }
+        };
+        return new ModuleFinder()
+        {
+            @Override
+            public Optional<ModuleReference> find(String name)
+            {
+                return MODULE.equals(name) ? Optional.of(reference) : Optional.empty();
+            }
+
+            @Override
+            public Set<ModuleReference> findAll()
+            {
+                return Set.of(reference);
+            }
+        };
+    }
+}

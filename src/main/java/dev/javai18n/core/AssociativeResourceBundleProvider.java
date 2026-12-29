@@ -20,7 +20,9 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.spi.AbstractResourceBundleProvider;
 import java.lang.StackWalker.Option;
 import static dev.javai18n.core.LocalizableLogger.I18N_LOGGER;
@@ -51,6 +53,12 @@ public class AssociativeResourceBundleProvider extends AbstractResourceBundlePro
      * The locators for this provider's suffix, the default suffix and no suffix, in the order they are tried.
      */
     private final List<AssociativeResourceBundleLocator> locators;
+
+    /**
+     * On the module path, the bundles this library has loaded through this provider, by base name and requested
+     * locale, when a module declares this provider as a service.
+     */
+    final Map<List<Object>, ModuleBundleLookup.Cached> moduleBundles = new ConcurrentHashMap<>();
 
     /**
      * Return a ResourceBundle found by appending this provider's suffix, the default suffix or no suffix to the
@@ -149,5 +157,42 @@ public class AssociativeResourceBundleProvider extends AbstractResourceBundlePro
         if (!DEFAULT_SUFFIX.equals(suffix)) list.add(new AssociativeResourceBundleLocator(DEFAULT_SUFFIX));
         if (!suffix.isEmpty()) list.add(new AssociativeResourceBundleLocator(""));
         locators = List.copyOf(list);
+    }
+
+    /**
+     * Return how long, in milliseconds, this library keeps a bundle it loaded through this provider before reading
+     * it again, as {@link ResourceBundle.Control#getTimeToLive(String, Locale)} does on the class path.
+     *
+     * <p>It applies on the module path when a module declares this provider as a service, with
+     * {@code provides dev.javai18n.core.AssociativeResourceBundleProvider with ...}, and registers no
+     * {@link GetResourceBundleCallback}, so that this library loads and caches the module's bundles. It doesn't apply
+     * to bundles the JDK loads through a callback or a per-base-name provider interface, because the JDK caches those
+     * without expiring them. Override it to have changed bundle files read again; a {@code Localizable} object gets
+     * the new bundle when its locale next changes.</p>
+     *
+     * @param baseName The base name of the bundle.
+     * @param locale The requested locale.
+     * @return A time to live of zero or more milliseconds, {@link ResourceBundle.Control#TTL_NO_EXPIRATION_CONTROL}
+     *         to keep the bundle until {@link #clearCache()}, or {@link ResourceBundle.Control#TTL_DONT_CACHE} not to
+     *         cache it. This implementation returns {@code TTL_NO_EXPIRATION_CONTROL}.
+     */
+    public long getTimeToLive(String baseName, Locale locale)
+    {
+        return ResourceBundle.Control.TTL_NO_EXPIRATION_CONTROL;
+    }
+
+    /**
+     * Remove from this library's cache the bundles loaded through providers that modules declare as a service of
+     * this type, so that they are read again when next needed.
+     *
+     * <p>On the module path, a module that declares {@code provides dev.javai18n.core.AssociativeResourceBundleProvider
+     * with ...}, and registers no {@link GetResourceBundleCallback}, has its bundles loaded and cached by this
+     * library rather than by {@link ResourceBundle#getBundle}, so {@link ResourceBundle#clearCache()} does not remove
+     * them. This method does. It does not affect the JDK's cache. A {@code Localizable} object keeps the bundle it
+     * already has until its locale changes.</p>
+     */
+    public static void clearCache()
+    {
+        ModuleBundleLookup.clearCache();
     }
 }
