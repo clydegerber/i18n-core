@@ -20,8 +20,15 @@ import java.util.ResourceBundle;
 import java.util.spi.ResourceBundleControlProvider;
 
 /**
- * A ResourceBundleControlProvider that uses an AssociativeResourceBundleControl to locate ResourceBundles.
- * The JDK consults it for ResourceBundle lookups made from the class path.
+ * A ResourceBundleControlProvider that uses an AssociativeResourceBundleControl to locate ResourceBundles, so
+ * that ResourceBundle.getBundle calls that pass no Control can find JSON and XML bundles.
+ * <p>
+ * The JDK looks for ResourceBundleControlProviders only through the system class loader, and ignores them for
+ * calls from named modules. This provider therefore applies only on the class path, and only when this library is
+ * on the application class path. When a framework or server loads the library with a class loader of its own, as
+ * a Spring Boot executable jar or a web application does, and on the module path, such calls find only Java class
+ * and properties bundles. {@link NamespaceBundleLoader} loads the bundles for a base name in every deployment;
+ * {@link Localizable} objects find their own bundles without this provider.
  * <p>
  * The suffix appended to a baseName defaults to "Bundle". An application on the class path can choose a
  * different one by setting the system property named by {@link #SUFFIX_PROPERTY}, for example
