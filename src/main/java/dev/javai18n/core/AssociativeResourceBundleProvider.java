@@ -16,26 +16,46 @@
 
 package dev.javai18n.core;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.spi.AbstractResourceBundleProvider;
 import java.lang.StackWalker.Option;
+import static dev.javai18n.core.LocalizableLogger.I18N_LOGGER;
 
 /**
- * A ResourceBundleProvider that uses an AssociativeResourceBundleLocator to load ResourceBundles
+ * A ResourceBundleProvider that uses AssociativeResourceBundleLocators to load ResourceBundles
  * associated with a baseName. The association is done by adding a suffix ("Bundle" is the default) to the
  * baseName and searching for a java class, JSON file, XML file or properties file that matches the
- * constructed name.
+ * constructed name. As {@link AssociativeResourceBundleControl} does on the class path, it tries the formats in
+ * that order, and within each format it tries the name with the suffix, then with the default suffix "Bundle"
+ * (when a different suffix was given), and then the baseName alone. The module path therefore finds the same
+ * bundles as the class path.
+ *
+ * <p>A subclass, such as the one a module declares with {@code provides}, reads bundles from its own module,
+ * following the convention of {@link AbstractResourceBundleProvider}. The bundles are therefore found whichever
+ * module calls {@link ResourceBundle#getBundle(String, Locale)}, for example a framework such as Spring, provided
+ * that the module opens the packages that contain them. An instance of this class itself, rather than a subclass,
+ * reads bundles from the module of the code that calls {@link #getBundle}.</p>
  */
 public class AssociativeResourceBundleProvider extends AbstractResourceBundleProvider
 {
     private static final StackWalker STACK_WALKER =
             StackWalker.getInstance(Option.RETAIN_CLASS_REFERENCE);
 
-    private final AssociativeResourceBundleLocator locator;
+    private static final String DEFAULT_SUFFIX = "Bundle";
 
     /**
-     * Return a ResourceBundle found by appending this provider's suffix to the baseName, or null.
+     * The locators for this provider's suffix, the default suffix and no suffix, in the order they are tried.
+     */
+    private final List<AssociativeResourceBundleLocator> locators;
+
+    /**
+     * Return a ResourceBundle found by appending this provider's suffix, the default suffix or no suffix to the
+     * baseName, or null. A subclass looks in its own module; an instance of this class itself looks in the module of
+     * the code that calls this method.
      *
      * @param baseName
      *        The baseName of the desired resource bundle to which this provider's suffix will be appended prior to
@@ -49,8 +69,45 @@ public class AssociativeResourceBundleProvider extends AbstractResourceBundlePro
     @Override
     public ResourceBundle getBundle(String baseName, Locale locale)
     {
-        // Get the module of the caller class
-        Module callerModule = STACK_WALKER.walk(s ->
+        Module module = (AssociativeResourceBundleProvider.class == getClass())
+                ? callerModule() : getClass().getModule();
+        ResourceStreamLoader loader = new ResourceStreamLoader(module);
+        for (String format : locators.get(0).getFormats())
+        {
+            for (AssociativeResourceBundleLocator locator : locators)
+            {
+                try
+                {
+                    ResourceBundle rb = locator.newBundle(baseName, locale, format, loader, false);
+                    if (null != rb) return rb;
+                }
+                catch (ClassCastException e)
+                {
+                    // A class with the name that is not a ResourceBundle, such as the Localizable class itself when
+                    // the name has no suffix. As ResourceBundle.getBundle does with a Control, try the next name.
+                }
+                catch (IllegalAccessException | InstantiationException | IOException e)
+                {
+                    I18N_LOGGER.log(
+                            System.Logger.Level.WARNING, "resource.bundle.load.error",
+                            e.getClass().getName(), baseName, (null == locale) ? "ROOT" : locale.getDisplayName(),
+                            e);
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Return the module of the code that called {@link #getBundle}: the first class on the stack that is not in a
+     * JDK module or in this library's module, other than {@link ModuleResourceBundleCallback}.
+     *
+     * @return The caller's module.
+     * @throws IllegalStateException if no such class is on the stack.
+     */
+    private static Module callerModule()
+    {
+        return STACK_WALKER.walk(s ->
             s.map(StackWalker.StackFrame::getDeclaringClass)
              .filter(c ->
              {
@@ -64,7 +121,6 @@ public class AssociativeResourceBundleProvider extends AbstractResourceBundlePro
              .findFirst()
              .orElseThrow(() -> new IllegalStateException("Unable to identify caller module"))
              .getModule());
-        return locator.getBundle(baseName, locale, new ResourceStreamLoader(callerModule));
     }
 
     /**
@@ -88,6 +144,10 @@ public class AssociativeResourceBundleProvider extends AbstractResourceBundlePro
      */
     public AssociativeResourceBundleProvider(String suffix)
     {
-        locator = new AssociativeResourceBundleLocator(suffix);
+        List<AssociativeResourceBundleLocator> list = new ArrayList<>();
+        list.add(new AssociativeResourceBundleLocator(suffix));
+        if (!DEFAULT_SUFFIX.equals(suffix)) list.add(new AssociativeResourceBundleLocator(DEFAULT_SUFFIX));
+        if (!suffix.isEmpty()) list.add(new AssociativeResourceBundleLocator(""));
+        locators = List.copyOf(list);
     }
 }

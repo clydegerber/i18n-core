@@ -170,4 +170,58 @@ public class TestBundleSuffix
 
         assertNull(provider.getBundle(CUSTOM_SUFFIX_BASE_NAME, Locale.ROOT));
     }
+
+    /**
+     * Tests that a provider with a custom suffix falls back to a bundle named by the baseName alone, as a control
+     * does.
+     */
+    @Test
+    public void testProviderCustomSuffixFallsBackToBaseName()
+    {
+        ResourceBundle rb = new AssociativeResourceBundleProvider("Strings")
+                .getBundle("dev.javai18n.core.test.PropertiesFileNoSuffix", Locale.ROOT);
+        assertNotNull(rb);
+        assertEquals("Value for key1 from PropertiesFileNoSuffix.properties", rb.getString("key1"));
+    }
+
+    /**
+     * Tests that a provider with the default suffix falls back to a bundle named by the baseName alone, in each
+     * format, as a control does.
+     */
+    @Test
+    public void testProviderDefaultSuffixFallsBackToBaseName()
+    {
+        AssociativeResourceBundleProvider provider = new AssociativeResourceBundleProvider();
+        assertEquals("Value for key1 from PropertiesFileNoSuffix.properties",
+                provider.getBundle("dev.javai18n.core.test.PropertiesFileNoSuffix", Locale.ROOT).getString("key1"));
+        assertEquals("Value for key1 from ClassBundleNoSuffix for root locale.",
+                provider.getBundle("dev.javai18n.core.test.ClassBundleNoSuffix", Locale.ROOT).getString("key1"));
+    }
+
+    /**
+     * Tests that a provider with a custom suffix falls back to bundles that use the default suffix, "Bundle", as a
+     * control does.
+     */
+    @Test
+    public void testProviderCustomSuffixFallsBackToDefaultSuffix()
+    {
+        ResourceBundle rb = new AssociativeResourceBundleProvider("Strings")
+                .getBundle("dev.javai18n.core.test.LocalizableSub3", Locale.ROOT);
+        assertNotNull(rb);
+        assertEquals("Value for key2 from LocalizableSub3Bundle.properties for root locale.", rb.getString("key2"));
+    }
+
+    /**
+     * Tests that a provider with a custom suffix prefers a bundle with that suffix over one with the default suffix,
+     * as a control does.
+     */
+    @Test
+    public void testProviderCustomSuffixTakesPrecedence()
+    {
+        String baseName = "dev.javai18n.core.test.BothSuffixes";
+        assertEquals("Value for key1 from BothSuffixesStrings.properties.",
+                new AssociativeResourceBundleProvider("Strings").getBundle(baseName, Locale.ROOT).getString("key1"));
+        assertEquals("Value for key1 from BothSuffixesBundle.properties.",
+                new AssociativeResourceBundleProvider().getBundle(baseName, Locale.ROOT).getString("key1"));
+    }
 }
