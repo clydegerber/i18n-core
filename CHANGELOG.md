@@ -24,6 +24,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   given initial locale instead of the one from the initial locale source, for
   example a request's locale passed to work done on another thread.
 
+### Fixed
+
+- `AssociativeResourceBundleControl` now reloads a changed bundle that is named
+  with a suffix, such as `InvoiceBundle.json`, when a subclass gives cached
+  bundles a time to live. It inherited the JDK's `needsReload`, which checks for
+  the file under the base name without the suffix, so it never saw such a change.
+  It now checks the names in the order it reads them. Applications that keep the
+  default, caching bundles without expiring, are not affected.
+
 ## [1.5.1] - 2026-12-26
 
 ### Fixed

@@ -17,11 +17,15 @@
 package dev.javai18n.core;
 
 import java.io.IOException;
+import java.net.JarURLConnection;
+import java.net.URL;
+import java.net.URLConnection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.ResourceBundle.Control;
+import java.util.jar.JarEntry;
 
 /**
  * A ResourceBundle.Control that uses AssociativeResourceBundleLocators to load ResourceBundles
@@ -39,6 +43,11 @@ public class AssociativeResourceBundleControl extends Control
     private static final String DEFAULT_SUFFIX = "Bundle";
 
     private final List<AssociativeResourceBundleLocator> locators;
+
+    /**
+     * The suffix each locator in {@link #locators} appends, in the same order.
+     */
+    private final List<String> suffixes;
 
     /**
      * Construct an AssociativeResourceBundleControl with an AssociativeResourceBundleLocator that
@@ -60,10 +69,17 @@ public class AssociativeResourceBundleControl extends Control
      */
     public AssociativeResourceBundleControl(String suffix)
     {
+        if (null == suffix) throw new NullPointerException("suffix is null");
+        List<String> names = new ArrayList<>();
+        names.add(suffix);
+        if (!DEFAULT_SUFFIX.equals(suffix)) names.add(DEFAULT_SUFFIX);
+        if (!suffix.isEmpty()) names.add("");
+        suffixes = List.copyOf(names);
         List<AssociativeResourceBundleLocator> list = new ArrayList<>();
-        list.add(new AssociativeResourceBundleLocator(suffix));
-        if (!DEFAULT_SUFFIX.equals(suffix)) list.add(new AssociativeResourceBundleLocator(DEFAULT_SUFFIX));
-        if (!suffix.isEmpty()) list.add(new AssociativeResourceBundleLocator(""));
+        for (String name : suffixes)
+        {
+            list.add(new AssociativeResourceBundleLocator(name));
+        }
         locators = List.copyOf(list);
     }
 
@@ -125,5 +141,72 @@ public class AssociativeResourceBundleControl extends Control
             if (null != rb) return rb;
         }
         return null;
+    }
+
+    /**
+     * Determine whether a cached bundle needs to be reloaded because its file has changed since it was loaded.
+     * The JDK calls this only when a cached bundle has expired, which happens only if {@link #getTimeToLive} is
+     * overridden to return a time to live; by default bundles are cached without expiring.
+     *
+     * <p>{@link Control#needsReload} looks for the file under the base name without a suffix, so it would never see
+     * a change to a file such as {@code InvoiceBundle.json}. This method builds the names the same way this
+     * control's locators do, tries them in the same order, and compares the last-modified time of the first file
+     * that exists with the time the bundle was loaded. Like the JDK's implementation, it reports false if no file
+     * is found or its time cannot be read.</p>
+     *
+     * <p>Reloading applies only on the class path. In a named module, {@link java.util.ResourceBundle#getBundle}
+     * does not accept a control, and bundles found through a
+     * {@link java.util.spi.ResourceBundleProvider} are cached without expiring.</p>
+     *
+     * @param baseName The base bundle name of the resource bundle, without a suffix.
+     * @param locale The locale for which the bundle was loaded.
+     * @param format The format of the cached bundle, one of the strings {@link #getFormats} returns.
+     * @param loader The class loader the bundle was loaded with.
+     * @param bundle The cached bundle.
+     * @param loadTime The time the bundle was loaded and put in the cache, in milliseconds since the epoch.
+     * @return true if the file is at least as new as the bundle; false otherwise.
+     * @throws NullPointerException if baseName, locale, format, loader or bundle is null.
+     */
+    @Override
+    public boolean needsReload(String baseName, Locale locale, String format, ClassLoader loader,
+                               ResourceBundle bundle, long loadTime)
+    {
+        if (null == baseName) throw new NullPointerException("baseName is null");
+        if (null == locale) throw new NullPointerException("locale is null");
+        if (null == format) throw new NullPointerException("format is null");
+        if (null == loader) throw new NullPointerException("loader is null");
+        if (null == bundle) throw new NullPointerException("bundle is null");
+        String extension = format.startsWith("java.") ? format.substring(5) : format;
+        for (String suffix : suffixes)
+        {
+            URL url = loader.getResource(toResourceName(toBundleName(baseName + suffix, locale), extension));
+            if (null != url) return lastModified(url) >= loadTime;
+        }
+        return false;
+    }
+
+    /**
+     * Return the last-modified time of a resource, as {@link Control#needsReload} reads it.
+     *
+     * @param url The resource.
+     * @return Its last-modified time in milliseconds since the epoch, or 0 if it cannot be read.
+     */
+    private static long lastModified(URL url)
+    {
+        try
+        {
+            URLConnection connection = url.openConnection();
+            connection.setUseCaches(false);
+            if (connection instanceof JarURLConnection)
+            {
+                JarEntry entry = ((JarURLConnection) connection).getJarEntry();
+                return (null == entry) ? 0 : Math.max(entry.getTime(), 0);
+            }
+            return connection.getLastModified();
+        }
+        catch (IOException e)
+        {
+            return 0;
+        }
     }
 }
