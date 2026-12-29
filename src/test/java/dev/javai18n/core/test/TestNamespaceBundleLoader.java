@@ -15,6 +15,7 @@
  */
 package dev.javai18n.core.test;
 
+import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -22,12 +23,17 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import dev.javai18n.core.AssociativeResourceBundleControl;
 import dev.javai18n.core.LocalizationSettings;
 import dev.javai18n.core.NamespaceBundleLoader;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -117,6 +123,16 @@ public class TestNamespaceBundleLoader
     }
 
     /**
+     * Asking for Locale.ROOT gives the base bundle, whatever the fallback locale is.
+     */
+    @Test
+    public void testRootLocale()
+    {
+        LocalizationSettings.setFallbackLocaleSource(() -> Locale.FRENCH);
+        assertEquals("Hello", MESSAGES.getBundle(Locale.ROOT).getString("greeting"));
+    }
+
+    /**
      * Another fallback locale gives that locale's bundle.
      */
     @Test
@@ -124,6 +140,77 @@ public class TestNamespaceBundleLoader
     {
         LocalizationSettings.setFallbackLocaleSource(() -> Locale.FRENCH);
         assertEquals("Bonjour", MESSAGES.getBundle(Locale.JAPANESE).getString("greeting"));
+    }
+
+    /**
+     * A loader's own fallback locale source is used instead of the one in LocalizationSettings, and is read at each
+     * lookup; a source that returns null falls back to the base bundle.
+     */
+    @Test
+    public void testOwnFallbackLocale()
+    {
+        LocalizationSettings.setFallbackLocaleSource(() -> Locale.ROOT);
+        AtomicReference<Locale> fallback = new AtomicReference<>(Locale.FRENCH);
+        NamespaceBundleLoader own = new NamespaceBundleLoader(BASE_NAME, null, fallback::get);
+        assertEquals("Bonjour", own.getBundle(Locale.JAPANESE).getString("greeting"));
+        fallback.set(Locale.GERMAN);
+        assertEquals("Hallo", own.getBundle(Locale.JAPANESE).getString("greeting"));
+        fallback.set(null);
+        assertEquals("Hello", own.getBundle(Locale.JAPANESE).getString("greeting"));
+        assertEquals("Bonjour", own.getBundle(Locale.CANADA_FRENCH).getString("greeting"));
+    }
+
+    /**
+     * On the class path, a loader's own control loads its bundles, and the control's fallback locale doesn't change
+     * which bundle is used.
+     */
+    @Test
+    public void testOwnControl()
+    {
+        assumeFalse(getClass().getModule().isNamed(), "A control can be passed only on the class path");
+        AtomicInteger calls = new AtomicInteger();
+        AssociativeResourceBundleControl control = new AssociativeResourceBundleControl()
+        {
+            @Override
+            public ResourceBundle newBundle(String baseName, Locale locale, String format, ClassLoader loader,
+                    boolean reload) throws IllegalAccessException, InstantiationException, IOException
+            {
+                calls.incrementAndGet();
+                return super.newBundle(baseName, locale, format, loader, reload);
+            }
+
+            @Override
+            public Locale getFallbackLocale(String baseName, Locale locale)
+            {
+                return Locale.FRENCH.equals(locale) ? null : Locale.FRENCH;
+            }
+        };
+        NamespaceBundleLoader own = new NamespaceBundleLoader(BASE_NAME, control, () -> Locale.ROOT);
+        assertEquals("Hello", own.getBundle(Locale.JAPANESE).getString("greeting"));
+        assertEquals("Hallo", own.getBundle(Locale.GERMAN).getString("greeting"));
+        assertTrue(0 < calls.get(), "The loader's own control was not used");
+    }
+
+    /**
+     * On the module path, a loader's own control isn't used, and the module's provider loads the bundles.
+     */
+    @Test
+    public void testControlNotUsedOnModulePath()
+    {
+        assumeTrue(getClass().getModule().isNamed(), "The control is used on the class path");
+        AssociativeResourceBundleControl control = new AssociativeResourceBundleControl()
+        {
+            @Override
+            public ResourceBundle newBundle(String baseName, Locale locale, String format, ClassLoader loader,
+                    boolean reload)
+            {
+                throw new IllegalStateException("The control was used on the module path");
+            }
+        };
+        NamespaceBundleLoader own = new NamespaceBundleLoader(BASE_NAME, control, null);
+        ResourceBundle french = own.getBundle(Locale.FRENCH);
+        assertEquals("Bonjour", french.getString("greeting"));
+        assertArrayEquals(new String[] {"rouge", "vert", "bleu"}, french.getStringArray("colors"));
     }
 
     /**
@@ -143,6 +230,7 @@ public class TestNamespaceBundleLoader
     public void testNullArguments()
     {
         assertThrows(NullPointerException.class, () -> new NamespaceBundleLoader(null));
+        assertThrows(NullPointerException.class, () -> new NamespaceBundleLoader(null, null, null));
         assertThrows(NullPointerException.class, () -> MESSAGES.getBundle(null));
         assertThrows(NullPointerException.class, () -> MESSAGES.getBundle(Locale.FRENCH, null));
     }

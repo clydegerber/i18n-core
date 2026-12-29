@@ -37,7 +37,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   executable jar, a web application or an application server, and on the
   module path, where the module that contains the bundles provides their
   provider interface and exports its package, without a `uses` declaration or
-  a `GetResourceBundleCallback`.
+  a `GetResourceBundleCallback`. An adapter with settings of its own can give
+  a loader its own control, for another suffix or a time to live on the class
+  path, and its own fallback locale.
 
 ### Fixed
 

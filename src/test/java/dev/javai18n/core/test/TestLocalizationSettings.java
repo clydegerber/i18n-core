@@ -124,6 +124,19 @@ public class TestLocalizationSettings
     }
 
     /**
+     * Tests that the root locale gives the base bundles, whatever the fallback locale is.
+     */
+    @Test
+    public void testRootLocaleIgnoresFallback()
+    {
+        Locale.setDefault(Locale.FRENCH);
+        assertValues(Locale.ROOT, SUPER_ROOT, SUB3_ROOT, JSON_ROOT);
+        Locale.setDefault(Locale.ENGLISH);
+        LocalizationSettings.setFallbackLocaleSource(() -> Locale.FRENCH);
+        assertValues(Locale.ROOT, SUPER_ROOT, SUB3_ROOT, JSON_ROOT);
+    }
+
+    /**
      * Tests that a fallback locale with no bundles leads to the base bundles, not the JVM's default locale.
      */
     @Test
