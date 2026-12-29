@@ -23,6 +23,8 @@ module dev.javai18n.core.test
     requires java.base;
     requires java.logging;
     exports dev.javai18n.core.test;
+    // Exported so that the JDK can use this module's providers when another module calls getBundle.
+    exports dev.javai18n.core.test.spi;
     opens dev.javai18n.core.test;
     // The ResourceBundleProvider interfaces and implementations that this module uses and provides.
     // Note that a separate interface must be provided for each Localizable class. A common implementation for all
@@ -51,4 +53,8 @@ module dev.javai18n.core.test
     provides dev.javai18n.core.test.spi.EmptyXmlNonEmptyPropertiesProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
     uses dev.javai18n.core.test.spi.XmlPropertiesProvider;
     provides dev.javai18n.core.test.spi.XmlPropertiesProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
+    uses dev.javai18n.core.test.spi.FallbackLocalizableProvider;
+    provides dev.javai18n.core.test.spi.FallbackLocalizableProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
+    uses dev.javai18n.core.test.spi.SerializableLocalizableProvider;
+    provides dev.javai18n.core.test.spi.SerializableLocalizableProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
 }
