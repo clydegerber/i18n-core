@@ -33,6 +33,7 @@ public class ModuleProviderImpl extends AssociativeResourceBundleProvider
                    EmptyJsonNonEmptyPropertiesProvider,
                    JsonPropertiesProvider,
                    EmptyXmlNonEmptyPropertiesProvider,
-                   XmlPropertiesProvider
+                   XmlPropertiesProvider,
+                   FallbackLocalizableProvider
 {
 }

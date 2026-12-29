@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `LocalizationSettings`, with two JVM-wide settings for servers and other
+  applications whose users' locales differ from the JVM's default locale. Both
+  default to the JVM's default locale, so existing applications are unaffected.
+  - The initial locale source supplies the locale each new `Localizable` starts
+    with, for example from the current request. `LocalizableLogger` ignores it
+    and starts with the JVM's default locale, so the language of the log does not
+    depend on the request that created a logger.
+  - The fallback locale source supplies the locale that bundles fall back to when
+    none exists for the requested locale, in place of the JVM's default locale.
+    `Locale.ROOT` goes straight to the base bundles. It works on the class path
+    and the module path.
+- Public constructors `LocalizableImpl(Locale)` and
+  `LocalizationDelegate(Localizable, Locale)`, which create an object with a
+  given initial locale instead of the one from the initial locale source, for
+  example a request's locale passed to work done on another thread.
+
 ### Fixed
 
 - `AssociativeResourceBundleControl` now reloads a changed bundle that is named

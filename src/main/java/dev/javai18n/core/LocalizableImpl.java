@@ -113,10 +113,23 @@ public class LocalizableImpl implements Localizable
     }
 
     /**
-     * Construct a LocalizableImpl.
+     * Construct a LocalizableImpl whose initial locale is {@link LocalizationSettings#getInitialLocale()}, which is
+     * {@link Locale#getDefault()} unless the application has set another source.
      */
     public LocalizableImpl()
     {
         this.delegate = new LocalizationDelegate(this);
+    }
+
+    /**
+     * Construct a LocalizableImpl with the given initial locale. This suits an object created for a locale that is
+     * known where it is created, such as a request's locale passed to work done on another thread.
+     *
+     * @param locale The initial locale.
+     * @throws NullPointerException if locale is null.
+     */
+    public LocalizableImpl(Locale locale)
+    {
+        this.delegate = new LocalizationDelegate(this, locale);
     }
 }

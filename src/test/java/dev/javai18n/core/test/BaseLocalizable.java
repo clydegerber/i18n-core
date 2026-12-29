@@ -16,6 +16,8 @@
 
 package dev.javai18n.core.test;
 
+import java.util.Locale;
+
 import dev.javai18n.core.LocalizableImpl;
 
 /**
@@ -26,5 +28,23 @@ public class BaseLocalizable extends LocalizableImpl
     static
     {
         I18NTestModuleRegistrar.ensureRegistered();
+    }
+
+    /**
+     * Construct a BaseLocalizable whose initial locale comes from LocalizationSettings.
+     */
+    public BaseLocalizable()
+    {
+        super();
+    }
+
+    /**
+     * Construct a BaseLocalizable with the given initial locale.
+     *
+     * @param locale The initial locale.
+     */
+    public BaseLocalizable(Locale locale)
+    {
+        super(locale);
     }
 }

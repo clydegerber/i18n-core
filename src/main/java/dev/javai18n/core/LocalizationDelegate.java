@@ -52,13 +52,14 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * <ol>
  *   <li>the bundles for the object's locale and its parent locales, for example {@code InvoiceBundle_fr_CA} and
  *       {@code InvoiceBundle_fr} for {@code Locale.CANADA_FRENCH};</li>
- *   <li>if none of those exists, the bundles for the JVM's default locale, {@link Locale#getDefault()}, and its
- *       parent locales;</li>
+ *   <li>if none of those exists, the bundles for the fallback locale, {@link LocalizationSettings#getFallbackLocale()},
+ *       and its parent locales. By default this is the JVM's default locale, {@link Locale#getDefault()};</li>
  *   <li>the base bundle, for example {@code InvoiceBundle}.</li>
  * </ol>
- * <p>Only then does the lookup move up to the superclass's level. Because step 2 depends on the machine the JVM
- * runs on, an application that wants the base bundles to be the final fallback everywhere can call
- * {@code Locale.setDefault(Locale.ROOT)} at startup.</p>
+ * <p>Only then does the lookup move up to the superclass's level. Because the JVM's default locale depends on the
+ * machine the JVM runs on, an application that wants the base bundles to be the final fallback everywhere, such as
+ * a server, can set the fallback locale to {@link Locale#ROOT} with
+ * {@link LocalizationSettings#setFallbackLocaleSource}.</p>
  *
  * <h2>Callback registration</h2>
  * <p>On the module path, bundles are loaded through the {@link GetResourceBundleCallback} registered with
@@ -80,7 +81,9 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * relying on this library's provider would fail when a framework loads the library with a class loader of its
  * own, as a Spring Boot executable jar or an application server does.</p>
  *
- * <p>The delegate is thread-safe. The initial locale is {@link Locale#getDefault()} at construction.</p>
+ * <p>The delegate is thread-safe. Its initial locale is {@link LocalizationSettings#getInitialLocale()} at
+ * construction, which is {@link Locale#getDefault()} unless the application has set another source, or the locale
+ * given to {@link #LocalizationDelegate(Localizable, Locale)}.</p>
  */
 public class LocalizationDelegate
 {
@@ -94,7 +97,7 @@ public class LocalizationDelegate
     /**
      * The locale for the Localizable object.
      */
-    protected Locale locale = Locale.getDefault();
+    protected Locale locale;
 
     /**
      * The ResourceBundle for this object's current locale.
@@ -218,11 +221,75 @@ public class LocalizationDelegate
      * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException on the module path, if no callback has been
      *         registered for the class's module.
      */
+    /**
+     * Load the bundle for a class in this object's locale, falling back to the locale from
+     * {@link LocalizationSettings#getFallbackLocale()} rather than the JVM's default locale.
+     *
+     * <p>ResourceBundle.getBundle falls back to the JVM's default locale itself. On the module path the bundle is
+     * loaded by a callback that cannot be given a Control, and on the class path a Control's fallback would affect
+     * every caller that shares the JDK's bundle cache, so a different fallback locale is applied here instead.
+     * If the fallback locale is the JVM's default locale, the bundle getBundle returns is used as it is. Otherwise
+     * a bundle is used only if it was found for this object's locale or one of its parent locales; failing that,
+     * for the fallback locale or one of its parent locales; and failing that, the base bundle.</p>
+     *
+     * @param clazz The class whose bundle is loaded.
+     * @return The bundle.
+     * @throws MissingResourceException if the class has no bundle for this object's locale, the fallback locale or
+     *         the base bundle.
+     */
     private ResourceBundle loadBundle(Class<?> clazz)
+    {
+        Locale requested = getBundleLocale();
+        ResourceBundle bundle = loadBundle(clazz, requested);
+        Locale fallback = LocalizationSettings.getFallbackLocale();
+        if (fallback.equals(Locale.getDefault()) || isFoundFor(bundle, requested)) return bundle;
+        if (!Locale.ROOT.equals(fallback))
+        {
+            if (isFoundFor(bundle, fallback)) return bundle;
+            ResourceBundle fallbackBundle = loadBundle(clazz, fallback);
+            if (isFoundFor(fallbackBundle, fallback)) return fallbackBundle;
+        }
+        if (Locale.ROOT.equals(bundle.getLocale())) return bundle;
+        ResourceBundle baseBundle = loadBundle(clazz, Locale.ROOT);
+        if (Locale.ROOT.equals(baseBundle.getLocale())) return baseBundle;
+        throw new MissingResourceException("No bundle for " + clazz.getName() + " in locale " + requested
+                + ", fallback locale " + fallback + " or the root locale", clazz.getName(), "");
+    }
+
+    /**
+     * The control whose candidate locales define a locale's parent locales, as ResourceBundle.getBundle uses them.
+     */
+    private static final ResourceBundle.Control CANDIDATES =
+            ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_DEFAULT);
+
+    /**
+     * Determine whether a bundle was found for the given locale: that is, its locale is the given locale or one of
+     * its parent locales, other than the root locale of a base bundle.
+     *
+     * @param bundle The bundle.
+     * @param locale The locale.
+     * @return true if the bundle was found for the locale.
+     */
+    private static boolean isFoundFor(ResourceBundle bundle, Locale locale)
+    {
+        Locale found = bundle.getLocale();
+        return !Locale.ROOT.equals(found) && CANDIDATES.getCandidateLocales("", locale).contains(found);
+    }
+
+    /**
+     * Load the bundle for a class in the given locale with ResourceBundle.getBundle, which falls back to the JVM's
+     * default locale.
+     *
+     * @param clazz The class whose bundle is loaded.
+     * @param locale The locale.
+     * @return The bundle.
+     * @throws MissingResourceException if no bundle is found.
+     */
+    private ResourceBundle loadBundle(Class<?> clazz, Locale locale)
     {
         if (!LibraryMode.MODULE_PATH)
         {
-            return ResourceBundle.getBundle(clazz.getName(), getBundleLocale(), clazz.getClassLoader(),
+            return ResourceBundle.getBundle(clazz.getName(), locale, clazz.getClassLoader(),
                     AssociativeResourceBundleControlProvider.CONTROL);
         }
         Module module = clazz.getModule();
@@ -240,7 +307,7 @@ public class LocalizationDelegate
         // delegate = ResourceBundle.getBundle(clazz.getName(), getLocale(), module);
         // That was not my experience, despite trying various combinations of "uses" and "opens" statements
         // in module-info.java files and --add-opens and --add-reads options to the command line.
-        return caller.getResourceBundle(clazz.getName(), getBundleLocale());
+        return caller.getResourceBundle(clazz.getName(), locale);
     }
 
     /**
@@ -311,7 +378,22 @@ public class LocalizationDelegate
      */
     public LocalizationDelegate(Localizable localizedObject)
     {
+        this(localizedObject, LocalizationSettings.getInitialLocale());
+    }
+
+    /**
+     * Construct a LocalizationDelegate with the given initial locale rather than the one from
+     * {@link LocalizationSettings#getInitialLocale()}. This suits an object created for a locale that is known
+     * where it is created, such as a request's locale passed to work done on another thread.
+     * @param localizedObject A Localizable for which this delegate handles Localizable functionality.
+     * @param initialLocale The delegate's initial locale.
+     * @throws NullPointerException if initialLocale is null.
+     */
+    public LocalizationDelegate(Localizable localizedObject, Locale initialLocale)
+    {
+        if (null == initialLocale) throw new NullPointerException("initialLocale is null");
         this.localizedObject = localizedObject;
+        this.locale = initialLocale;
         this.classHierarchy = computeClassHierarchy();
     }
 
