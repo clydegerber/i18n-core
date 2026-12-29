@@ -260,6 +260,11 @@ public class LocalizationDelegate implements Serializable
                     AssociativeResourceBundleControlProvider.CONTROL);
         }
         Module module = clazz.getModule();
+        AssociativeResourceBundleProvider provider = ModuleBundleLookup.providerFor(module);
+        if (null != provider)
+        {
+            return ModuleBundleLookup.getBundle(provider, clazz.getName(), locale);
+        }
         GetResourceBundleCallback caller = GetResourceBundleRegistrar.getCallbackForModule(module);
         if (null == caller)
         {

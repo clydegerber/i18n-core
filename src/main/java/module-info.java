@@ -27,5 +27,6 @@ module dev.javai18n.core
     requires transitive java.xml;
     requires transitive tools.jackson.databind;
     uses dev.javai18n.core.spi.LocalizableLoggerProvider;
+    uses dev.javai18n.core.AssociativeResourceBundleProvider;
     provides dev.javai18n.core.spi.LocalizableLoggerProvider with dev.javai18n.core.spi.ModuleProviderImpl;
 }

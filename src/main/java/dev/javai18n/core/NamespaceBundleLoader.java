@@ -161,6 +161,14 @@ public class NamespaceBundleLoader
         if (null == fallback) fallback = Locale.ROOT;
         if (LibraryMode.MODULE_PATH)
         {
+            int lastDot = baseName.lastIndexOf('.');
+            AssociativeResourceBundleProvider provider = (0 < lastDot)
+                    ? ModuleBundleLookup.providerFor(baseName.substring(0, lastDot), loader) : null;
+            if (null != provider)
+            {
+                return BundleFallback.load(baseName, locale, fallback,
+                        l -> ModuleBundleLookup.getBundle(provider, baseName, l));
+            }
             prepareModule(loader);
             return BundleFallback.load(baseName, locale, fallback, l -> ResourceBundle.getBundle(baseName, l));
         }
