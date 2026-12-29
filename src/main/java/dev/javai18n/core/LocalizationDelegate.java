@@ -227,66 +227,19 @@ public class LocalizationDelegate implements Serializable
     }
 
     /**
-     * Load the bundle for one class in the hierarchy, for this object's locale.
-     * @param clazz The class whose bundle is loaded.
-     * @return The bundle.
-     * @throws MissingResourceException if the class has no bundle.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException on the module path, if no callback has been
-     *         registered for the class's module.
-     */
-    /**
-     * Load the bundle for a class in this object's locale, falling back to the locale from
+     * Load the bundle for one class in the hierarchy, for this object's locale, falling back to the locale from
      * {@link LocalizationSettings#getFallbackLocale()} rather than the JVM's default locale.
-     *
-     * <p>ResourceBundle.getBundle falls back to the JVM's default locale itself. On the module path the bundle is
-     * loaded by a callback that cannot be given a Control, and on the class path a Control's fallback would affect
-     * every caller that shares the JDK's bundle cache, so a different fallback locale is applied here instead.
-     * If the fallback locale is the JVM's default locale, the bundle getBundle returns is used as it is. Otherwise
-     * a bundle is used only if it was found for this object's locale or one of its parent locales; failing that,
-     * for the fallback locale or one of its parent locales; and failing that, the base bundle.</p>
      *
      * @param clazz The class whose bundle is loaded.
      * @return The bundle.
      * @throws MissingResourceException if the class has no bundle for this object's locale, the fallback locale or
      *         the base bundle.
+     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException on the module path, if no callback has been
+     *         registered for the class's module.
      */
     private ResourceBundle loadBundle(Class<?> clazz)
     {
-        Locale requested = getBundleLocale();
-        ResourceBundle bundle = loadBundle(clazz, requested);
-        Locale fallback = LocalizationSettings.getFallbackLocale();
-        if (fallback.equals(Locale.getDefault()) || isFoundFor(bundle, requested)) return bundle;
-        if (!Locale.ROOT.equals(fallback))
-        {
-            if (isFoundFor(bundle, fallback)) return bundle;
-            ResourceBundle fallbackBundle = loadBundle(clazz, fallback);
-            if (isFoundFor(fallbackBundle, fallback)) return fallbackBundle;
-        }
-        if (Locale.ROOT.equals(bundle.getLocale())) return bundle;
-        ResourceBundle baseBundle = loadBundle(clazz, Locale.ROOT);
-        if (Locale.ROOT.equals(baseBundle.getLocale())) return baseBundle;
-        throw new MissingResourceException("No bundle for " + clazz.getName() + " in locale " + requested
-                + ", fallback locale " + fallback + " or the root locale", clazz.getName(), "");
-    }
-
-    /**
-     * The control whose candidate locales define a locale's parent locales, as ResourceBundle.getBundle uses them.
-     */
-    private static final ResourceBundle.Control CANDIDATES =
-            ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_DEFAULT);
-
-    /**
-     * Determine whether a bundle was found for the given locale: that is, its locale is the given locale or one of
-     * its parent locales, other than the root locale of a base bundle.
-     *
-     * @param bundle The bundle.
-     * @param locale The locale.
-     * @return true if the bundle was found for the locale.
-     */
-    private static boolean isFoundFor(ResourceBundle bundle, Locale locale)
-    {
-        Locale found = bundle.getLocale();
-        return !Locale.ROOT.equals(found) && CANDIDATES.getCandidateLocales("", locale).contains(found);
+        return BundleFallback.load(clazz.getName(), getBundleLocale(), locale -> loadBundle(clazz, locale));
     }
 
     /**
