@@ -49,6 +49,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   bundles as `AssociativeResourceBundleControl` does on the class path. It tried
   only its own suffix. It now also tries the default suffix, `Bundle`, and the
   base name without a suffix, in the same order as the control.
+- The library now works in a GraalVM native image without extra configuration.
+  The jar carries native-image metadata that:
+  - includes the library's DTDs and its own logger messages as resources.
+    Without them, an application failed at its first lookup, unable to find
+    the logger's bundle, and when an application included the logger's
+    bundle itself, every XML bundle failed to parse and the lookup silently
+    fell back to a parent locale's bundle;
+  - initializes the class-path `ResourceBundle.Control` at build time. The
+    JDK keeps `ResourceBundleControlProvider`s in a static field, which a
+    native image initializes at build time, so without this, the image
+    failed to build unless a framework initialized every class at build time.
+    In a native image, the `dev.javai18n.core.bundleSuffix` property must
+    therefore be set when the image is built.
 
 ## [1.5.1] - 2026-12-26
 

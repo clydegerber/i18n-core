@@ -1,0 +1,10 @@
+{
+  "resources": [
+    {
+      "glob": "dev/javai18n/core/*.dtd"
+    },
+    {
+      "glob": "dev/javai18n/core/LocalizableLoggerBundle*.properties"
+    }
+  ]
+}
