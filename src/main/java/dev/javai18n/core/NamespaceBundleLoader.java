@@ -18,6 +18,7 @@ package dev.javai18n.core;
 import java.util.Locale;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
+import java.util.function.Supplier;
 
 /**
  * Loads the bundles that share a base name, such as {@code com.example.messages}, the way a {@link Localizable}
@@ -34,7 +35,7 @@ import java.util.ResourceBundle;
  * file and a properties file, so a translation can be in a different format from its base bundle.</p>
  *
  * <p>On the class path, bundles are loaded from the given class loader with this library's
- * {@link AssociativeResourceBundleControl}, in a cache of their own, so that a plain getBundle call for the same
+ * {@link AssociativeResourceBundleControl}, in a cache of their own for each instance, so that a plain getBundle call for the same
  * base name in the same class loader neither affects them nor sees them.</p>
  *
  * <p>On the module path, bundles are loaded through the provider interface that the JDK derives from the base
@@ -42,6 +43,10 @@ import java.util.ResourceBundle;
  * interface with a subclass of {@link AssociativeResourceBundleProvider} and exports the interface's package, at
  * least to {@code dev.javai18n.core}. It needs no {@code uses} declaration and no
  * {@link GetResourceBundleCallback}. The base name must therefore have a package.</p>
+ *
+ * <p>An adapter that has settings of its own, such as a framework's message source, can give an instance its own
+ * control and fallback locale with {@link #NamespaceBundleLoader(String, AssociativeResourceBundleControl, Supplier)}.
+ * </p>
  *
  * <p>An instance is thread-safe. It holds the class loader it last loaded from, so keep it no longer than that
  * class loader, for example in a static field of a class that the same class loader loads.</p>
@@ -54,6 +59,16 @@ public class NamespaceBundleLoader
     private final String baseName;
 
     /**
+     * The control that bundles are loaded with on the class path.
+     */
+    private final AssociativeResourceBundleControl control;
+
+    /**
+     * Supplies the locale that bundles fall back to.
+     */
+    private final Supplier<Locale> fallbackLocaleSource;
+
+    /**
      * The class loader that {@link #isolatedLoader} or the module path's provider interface was prepared for.
      */
     private ClassLoader preparedFor;
@@ -64,15 +79,43 @@ public class NamespaceBundleLoader
     private ClassLoader isolatedLoader;
 
     /**
-     * Construct a loader for the bundles that share a base name.
+     * Construct a loader for the bundles that share a base name, with this library's default control, falling back
+     * as {@link LocalizationSettings} says.
      *
      * @param baseName The base name, such as {@code com.example.messages}.
      * @throws NullPointerException if baseName is null.
      */
     public NamespaceBundleLoader(String baseName)
     {
+        this(baseName, null, null);
+    }
+
+    /**
+     * Construct a loader for the bundles that share a base name, with its own control and fallback locale.
+     *
+     * <p>On the class path, the control loads the bundles, so a subclass of {@link AssociativeResourceBundleControl}
+     * can give them another suffix or a time to live, after which a changed bundle is read again. Its fallback
+     * locale is not used: whatever it falls back to, a bundle is used only if it was found for the requested locale,
+     * failing that for the fallback locale, and failing that the base bundle. On the module path, no control can be
+     * passed from a named module, so the control is not used, and the provider of the module that contains the
+     * bundles decides how they are read.</p>
+     *
+     * @param baseName The base name, such as {@code com.example.messages}.
+     * @param control The control to load bundles with on the class path, or null for this library's default
+     *        control.
+     * @param fallbackLocaleSource Supplies the locale that bundles fall back to, at each lookup, or null to use
+     *        {@link LocalizationSettings#getFallbackLocale()}. A source that returns null or {@link Locale#ROOT}
+     *        falls back to the base bundle.
+     * @throws NullPointerException if baseName is null.
+     */
+    public NamespaceBundleLoader(String baseName, AssociativeResourceBundleControl control,
+            Supplier<Locale> fallbackLocaleSource)
+    {
         if (null == baseName) throw new NullPointerException("baseName is null");
         this.baseName = baseName;
+        this.control = (null != control) ? control : AssociativeResourceBundleControlProvider.CONTROL;
+        this.fallbackLocaleSource = (null != fallbackLocaleSource) ? fallbackLocaleSource
+                : LocalizationSettings::getFallbackLocale;
     }
 
     /**
@@ -114,14 +157,16 @@ public class NamespaceBundleLoader
     {
         if (null == locale) throw new NullPointerException("locale is null");
         if (null == loader) throw new NullPointerException("loader is null");
+        Locale fallback = fallbackLocaleSource.get();
+        if (null == fallback) fallback = Locale.ROOT;
         if (LibraryMode.MODULE_PATH)
         {
             prepareModule(loader);
-            return BundleFallback.load(baseName, locale, l -> ResourceBundle.getBundle(baseName, l));
+            return BundleFallback.load(baseName, locale, fallback, l -> ResourceBundle.getBundle(baseName, l));
         }
         ClassLoader isolated = isolate(loader);
-        return BundleFallback.load(baseName, locale, l -> ResourceBundle.getBundle(baseName, l, isolated,
-                AssociativeResourceBundleControlProvider.CONTROL));
+        return BundleFallback.load(baseName, locale, fallback,
+                l -> ResourceBundle.getBundle(baseName, l, isolated, control));
     }
 
     /**

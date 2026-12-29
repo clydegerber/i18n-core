@@ -21,14 +21,14 @@ import java.util.ResourceBundle;
 import java.util.function.Function;
 
 /**
- * Applies the fallback locale from {@link LocalizationSettings} to bundles loaded with ResourceBundle.getBundle,
- * which falls back to the JVM's default locale itself.
+ * Applies a fallback locale, such as the one from {@link LocalizationSettings}, to bundles loaded with
+ * ResourceBundle.getBundle, which falls back to the JVM's default locale itself, or to a Control's fallback locale.
  *
  * <p>On the module path a bundle is loaded without a Control, and on the class path a Control's fallback would
  * affect every caller that shares the JDK's bundle cache, so the fallback locale is applied to the bundles getBundle
- * returns instead. If the fallback locale is the JVM's default locale, the bundle getBundle returns is used as it
- * is. Otherwise a bundle is used only if it was found for the requested locale or one of its parent locales;
- * failing that, for the fallback locale or one of its parent locales; and failing that, the base bundle.</p>
+ * returns instead. A bundle is used only if it was found for the requested locale or one of its parent locales;
+ * failing that, for the fallback locale or one of its parent locales; and failing that, the base bundle. Whatever
+ * locale getBundle fell back to therefore makes no difference to the result.</p>
  */
 final class BundleFallback
 {
@@ -43,22 +43,23 @@ final class BundleFallback
     }
 
     /**
-     * Load the bundle for a base name in the requested locale, falling back to the locale from
-     * {@link LocalizationSettings#getFallbackLocale()} rather than the JVM's default locale.
+     * Load the bundle for a base name in the requested locale, falling back to the given fallback locale rather than
+     * to whatever locale ResourceBundle.getBundle falls back to.
      *
      * @param baseName The base name, used in the exception message.
      * @param requested The requested locale.
-     * @param loader Loads the bundle for a locale with ResourceBundle.getBundle, which falls back to the JVM's
-     *        default locale.
+     * @param fallback The fallback locale, or {@link Locale#ROOT} for the base bundle.
+     * @param loader Loads the bundle for a locale with ResourceBundle.getBundle, which may fall back to another
+     *        locale, such as the JVM's default locale.
      * @return The bundle.
      * @throws MissingResourceException if there is no bundle for the requested locale, the fallback locale or the
      *         base bundle.
      */
-    static ResourceBundle load(String baseName, Locale requested, Function<Locale, ResourceBundle> loader)
+    static ResourceBundle load(String baseName, Locale requested, Locale fallback,
+            Function<Locale, ResourceBundle> loader)
     {
         ResourceBundle bundle = loader.apply(requested);
-        Locale fallback = LocalizationSettings.getFallbackLocale();
-        if (fallback.equals(Locale.getDefault()) || isFoundFor(bundle, requested)) return bundle;
+        if (isFoundFor(bundle, requested)) return bundle;
         if (!Locale.ROOT.equals(fallback))
         {
             if (isFoundFor(bundle, fallback)) return bundle;
@@ -74,7 +75,7 @@ final class BundleFallback
 
     /**
      * Determine whether a bundle was found for the given locale: that is, its locale is the given locale or one of
-     * its parent locales, other than the root locale of a base bundle.
+     * its parent locales, other than the root locale of a base bundle unless the given locale is the root locale.
      *
      * @param bundle The bundle.
      * @param locale The locale.
@@ -83,6 +84,7 @@ final class BundleFallback
     private static boolean isFoundFor(ResourceBundle bundle, Locale locale)
     {
         Locale found = bundle.getLocale();
-        return !Locale.ROOT.equals(found) && CANDIDATES.getCandidateLocales("", locale).contains(found);
+        if (Locale.ROOT.equals(found)) return Locale.ROOT.equals(locale);
+        return CANDIDATES.getCandidateLocales("", locale).contains(found);
     }
 }

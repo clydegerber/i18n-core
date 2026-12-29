@@ -489,6 +489,19 @@ AssociativeResourceBundleProvider, as in step 3 above, and exports the
 interface's package, at least to `dev.javai18n.core`. It doesn't need a `uses`
 declaration or a `GetResourceBundleCallback`.
 
+An adapter with settings of its own, such as a framework's message source, can
+give a loader its own control and fallback locale:
+
+```java
+NamespaceBundleLoader messages = new NamespaceBundleLoader("com.example.messages",
+        new AssociativeResourceBundleControl("Messages"), () -> Locale.ROOT);
+```
+
+On the class path, the control loads the bundles, so a subclass can give them
+another suffix or a time to live. On the module path no control can be passed,
+so the module's provider decides how they're read. The fallback locale source
+is read at each lookup, and works in both modes.
+
 A library's own plain calls can't be changed. On the class path, they find
 JSON and XML bundles if this library is put on the application class path. On
 the module path, they do if the library is an automatic module and the base

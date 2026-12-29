@@ -239,7 +239,8 @@ public class LocalizationDelegate implements Serializable
      */
     private ResourceBundle loadBundle(Class<?> clazz)
     {
-        return BundleFallback.load(clazz.getName(), getBundleLocale(), locale -> loadBundle(clazz, locale));
+        return BundleFallback.load(clazz.getName(), getBundleLocale(), LocalizationSettings.getFallbackLocale(),
+                locale -> loadBundle(clazz, locale));
     }
 
     /**
