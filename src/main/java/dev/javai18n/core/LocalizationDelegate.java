@@ -16,6 +16,9 @@
 
 package dev.javai18n.core;
 
+import java.io.IOException;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
 import java.util.Locale;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
@@ -84,9 +87,18 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * <p>The delegate is thread-safe. Its initial locale is {@link LocalizationSettings#getInitialLocale()} at
  * construction, which is {@link Locale#getDefault()} unless the application has set another source, or the locale
  * given to {@link #LocalizationDelegate(Localizable, Locale)}.</p>
+ *
+ * <p>The delegate is serializable, so that an object that embeds one can be, as when a web framework replicates a
+ * session. It writes its locale, its object and its listeners; the object and each listener must therefore be
+ * serializable too, or writing fails with {@link java.io.NotSerializableException}. A lambda is serializable when it
+ * is cast to an intersection type, such as {@code (LocaleEventListener & Serializable) event -> refresh()}. The
+ * bundle is not written; a deserialized delegate loads it again when it is first needed, which on the module path
+ * requires the same callbacks as at first.</p>
  */
-public class LocalizationDelegate
+public class LocalizationDelegate implements Serializable
 {
+    private static final long serialVersionUID = 1L;
+
     /**
      * The class for which this delegate handles Localizable functionality. ResourceBundles will be searched using
      * the name of the class plus the suffix "Bundle" and a NestedResourceBundle will be used to support polymorphic
@@ -100,9 +112,10 @@ public class LocalizationDelegate
     protected Locale locale;
 
     /**
-     * The ResourceBundle for this object's current locale.
+     * The ResourceBundle for this object's current locale. It is not serialized; a deserialized delegate loads it
+     * again when it is first needed.
      */
-    protected ResourceBundle rb;
+    protected transient ResourceBundle rb;
 
     /**
      * Get the current Locale for ResourceBundles provided by the object.
@@ -395,6 +408,23 @@ public class LocalizationDelegate
         this.localizedObject = localizedObject;
         this.locale = initialLocale;
         this.classHierarchy = computeClassHierarchy();
+    }
+
+    /**
+     * Write this delegate while holding its read lock, so that its locale and listeners are consistent.
+     *
+     * @param out The stream to write to.
+     * @throws IOException if the stream cannot be written, including when the object or a listener is not
+     *         serializable.
+     */
+    private void writeObject(ObjectOutputStream out) throws IOException
+    {
+        rwLock.readLock().lock();
+        try
+        {
+            out.defaultWriteObject();
+        }
+        finally { rwLock.readLock().unlock(); }
     }
 
     private List<Class<?>> computeClassHierarchy()

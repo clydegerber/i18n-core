@@ -34,6 +34,7 @@ public class ModuleProviderImpl extends AssociativeResourceBundleProvider
                    JsonPropertiesProvider,
                    EmptyXmlNonEmptyPropertiesProvider,
                    XmlPropertiesProvider,
-                   FallbackLocalizableProvider
+                   FallbackLocalizableProvider,
+                   SerializableLocalizableProvider
 {
 }
