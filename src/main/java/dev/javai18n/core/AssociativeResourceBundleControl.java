@@ -37,6 +37,11 @@ import java.util.jar.JarEntry;
  * <p>
  * Falling back to "Bundle" keeps bundles that use the default suffix, such as those of other libraries
  * built on this one, loadable on the class path, where a single control serves every class.
+ * <p>
+ * The control can be passed to ResourceBundle.getBundle only from the class path: the JDK throws
+ * UnsupportedOperationException when a named module passes one. The JDK caches bundles by base name, locale and
+ * class loader, but not by control, so a call that passes this control can be given a bundle that a plain call in
+ * the same class loader loaded, and the reverse. {@link NamespaceBundleLoader} avoids both problems.
  */
 public class AssociativeResourceBundleControl extends Control
 {

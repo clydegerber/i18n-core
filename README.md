@@ -374,8 +374,9 @@ system class loader, so this applies only when the library is on the
 application class path: a plain `java -cp` launch, a flat (shaded) jar,
 or Spring Boot's extracted layout. It doesn't apply in a Spring Boot
 executable jar or a web application's `WEB-INF/lib`. There, such calls
-find only java class and .properties bundles, unless they pass
-AssociativeResourceBundleControl themselves.
+find only java class and .properties bundles. Code you control can use
+`NamespaceBundleLoader` instead, as described under
+[Loading bundles by base name](#loading-bundles-by-base-name).
 
 JPMS applications will use the AssociativeResourceBundleProvider class,
 which extends the JDK's AbstractResourceBundleProvider class. The
@@ -445,6 +446,54 @@ object may be defined per module.
 Editorial comment: The ResourceBundleProvider spi doesn't strike one as elegant design, given
                    the deployment steps required to use it...
 
+### Loading bundles by base name
+
+A `Localizable` finds its bundles in every deployment. A plain
+`ResourceBundle.getBundle(baseName, locale)` call, made by an application or a
+library for a base name such as `com.example.messages`, has limits that depend
+on how the application runs:
+
+- **On the class path**, it finds JSON and XML bundles only when this library
+  is on the application class path, where the JDK finds
+  AssociativeResourceBundleControlProvider. In a Spring Boot executable jar, a
+  web application, an application server, or a framework with class loaders of
+  its own, such as Quarkus's packaged application, it finds only java class and
+  .properties bundles.
+- **On the module path**, the JDK never uses a ResourceBundleControlProvider,
+  and a call from a named module can't pass a control. The call finds JSON and
+  XML bundles only through a ResourceBundleProvider for its base name, such as
+  `com.example.spi.messagesProvider`, implemented with
+  AssociativeResourceBundleProvider. That needs a base name with a package, and
+  a caller that may use the provider: the module that declares `uses` for it,
+  or an automatic module, which may use any service. A library with its own
+  `module-info.java` and no such `uses` finds only java class and .properties
+  bundles.
+- **In both**, a locale without a bundle falls back to the JVM's default locale.
+
+`NamespaceBundleLoader` loads a base name's bundles the way a `Localizable`
+loads its own, in either mode and in any class loader, falling back as
+`LocalizationSettings` says:
+
+```java
+private static final NamespaceBundleLoader MESSAGES = new NamespaceBundleLoader("com.example.messages");
+
+ResourceBundle bundle = MESSAGES.getBundle(locale);
+```
+
+On the class path, it loads from the thread's context class loader, or from a
+class loader you pass. It keeps its bundles apart from those of plain calls in
+the same class loader, because the JDK's cache distinguishes class loaders but
+not controls. On the module path, the module that contains the bundles provides
+the base name's provider interface with a subclass of
+AssociativeResourceBundleProvider, as in step 3 above, and exports the
+interface's package, at least to `dev.javai18n.core`. It doesn't need a `uses`
+declaration or a `GetResourceBundleCallback`.
+
+A library's own plain calls can't be changed. On the class path, they find
+JSON and XML bundles if this library is put on the application class path. On
+the module path, they do if the library is an automatic module and the base
+name's provider is declared as above.
+
 ## API Reference
 
 | Class / Interface | Description |
@@ -455,6 +504,7 @@ Editorial comment: The ResourceBundleProvider spi doesn't strike one as elegant 
 | `LocalizableImpl` | Base class implementing `Localizable` |
 | `LocalizableLogger` | A `System.Logger` that is `Localizable` |
 | `LocalizationDelegate` | Delegation helper for bundles and polymorphic inheritance support |
+| `NamespaceBundleLoader` | Loads the bundles for a base name in any class loader and on the module path |
 | `Resourceful` | Interface for objects with a `Resource` |
 | `Resource` | Encapsulates source and key for lookup |
 | `ResourcefulDelegate` | Delegation helper for Resourceful behavior |

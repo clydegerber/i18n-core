@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE properties PUBLIC "-//dev.javai18n//DTD Properties//EN" "dev/javai18n/core/properties.dtd">
+<properties>
+    <entry key='greeting'>Bonjour</entry>
+    <entry key='colors'>
+        <array>
+            <item>rouge</item>
+            <item>vert</item>
+            <item>bleu</item>
+        </array>
+    </entry>
+</properties>

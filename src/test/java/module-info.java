@@ -57,4 +57,6 @@ module dev.javai18n.core.test
     provides dev.javai18n.core.test.spi.FallbackLocalizableProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
     uses dev.javai18n.core.test.spi.SerializableLocalizableProvider;
     provides dev.javai18n.core.test.spi.SerializableLocalizableProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
+    // Provided but not used: NamespaceBundleLoader lets the library's module use it.
+    provides dev.javai18n.core.test.spi.messagesProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
 }
