@@ -1,0 +1,12 @@
+{
+  "resources": {
+    "includes": [
+      {
+        "pattern": "\\Qdev/javai18n/core/\\E[^/]*\\.dtd"
+      },
+      {
+        "pattern": "\\Qdev/javai18n/core/LocalizableLoggerBundle\\E[^/]*\\.properties"
+      }
+    ]
+  }
+}
