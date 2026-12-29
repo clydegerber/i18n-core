@@ -360,11 +360,22 @@ myLocalizable.setBundleLocale(Locale.JAPANESE);
 
 For non-modular applications, the AssociativeResourceBundleControl
 class provides support for loading ResourceBundles from JSON and XML
-files (as well as java class and .properties files). The
-AssociativeResourceBundleControlProvider class implements the
+files (as well as java class and .properties files). A Localizable
+passes this control to `ResourceBundle.getBundle` itself, so its
+bundles load whichever class loader loads the library.
+
+The AssociativeResourceBundleControlProvider class implements the
 ResourceBundleControlProvider interface and is referenced in the
-META-INF/services/java.util.spi.ResourceBundleControlProvider file so
-that this behavior is the default for non-modular applications.
+META-INF/services/java.util.spi.ResourceBundleControlProvider file, so
+that other `ResourceBundle.getBundle` calls that don't pass a control,
+such as an application's existing calls or a framework's, can also find
+JSON and XML bundles. The JDK looks for this provider only through the
+system class loader, so this applies only when the library is on the
+application class path: a plain `java -cp` launch, a flat (shaded) jar,
+or Spring Boot's extracted layout. It doesn't apply in a Spring Boot
+executable jar or a web application's `WEB-INF/lib`. There, such calls
+find only java class and .properties bundles, unless they pass
+AssociativeResourceBundleControl themselves.
 
 JPMS applications will use the AssociativeResourceBundleProvider class,
 which extends the JDK's AbstractResourceBundleProvider class. The
