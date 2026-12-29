@@ -37,6 +37,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the file under the base name without the suffix, so it never saw such a change.
   It now checks the names in the order it reads them. Applications that keep the
   default, caching bundles without expiring, are not affected.
+- A subclass of `AssociativeResourceBundleProvider`, such as the one a module
+  declares with `provides`, now reads bundles from its own module, as the JDK's
+  `AbstractResourceBundleProvider` does. It read them from the module that called
+  `ResourceBundle.getBundle`, so on the module path it found nothing when a
+  framework made the call, for example Spring's `ResourceBundleMessageSource`.
+  Calls through the callbacks registered with `GetResourceBundleRegistrar` come
+  from the provider's own module, so they are unaffected, and an instance of
+  `AssociativeResourceBundleProvider` itself still reads from the calling module.
+- On the module path, `AssociativeResourceBundleProvider` now finds the same
+  bundles as `AssociativeResourceBundleControl` does on the class path. It tried
+  only its own suffix. It now also tries the default suffix, `Bundle`, and the
+  base name without a suffix, in the same order as the control.
 
 ## [1.5.1] - 2026-12-26
 
