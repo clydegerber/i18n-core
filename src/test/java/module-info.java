@@ -26,6 +26,7 @@ module dev.javai18n.core.test
     // Exported so that the JDK can use this module's providers when another module calls getBundle.
     exports dev.javai18n.core.test.spi;
     opens dev.javai18n.core.test;
+    opens dev.javai18n.core.test.pack;
     // The ResourceBundleProvider interfaces and implementations that this module uses and provides.
     // Note that a separate interface must be provided for each Localizable class. A common implementation for all
     // of the interfaces is provided.
