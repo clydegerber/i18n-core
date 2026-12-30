@@ -15,39 +15,21 @@
  */
 package dev.javai18n.core.test.servicemodule;
 
-import java.util.ResourceBundle;
-import java.util.Locale;
 import dev.javai18n.core.AssociativeResourceBundleProvider;
+import dev.javai18n.core.test.servicemodule.spi.ServiceGreeterProvider;
+import dev.javai18n.core.test.servicetext.spi.messagesProvider;
 
 /**
- * The provider that TestModuleServiceProvider's module declares as a service. The test copies this class into that
- * module, which is defined at run time in a new module layer; this module doesn't declare it. Its time to live comes
- * from the system property {@code dev.javai18n.core.test.ttl}, so that a test can set it for the copy.
+ * The provider of TestModuleServiceProvider's module, which implements the module's provider interfaces. The test
+ * copies this class into that module, which is defined at run time in a new module layer.
  */
 public class ServiceBundles extends AssociativeResourceBundleProvider
+        implements ServiceGreeterProvider, messagesProvider
 {
-    /**
-     * The system property that gives the time to live, in milliseconds.
-     */
-    public static final String TTL_PROPERTY = "dev.javai18n.core.test.ttl";
-
     /**
      * Construct the provider with the default suffix.
      */
     public ServiceBundles()
     {
-    }
-
-    /**
-     * Return the time to live from the system property, or no expiration if it isn't set.
-     *
-     * @param baseName The base name.
-     * @param locale The locale.
-     * @return The time to live.
-     */
-    @Override
-    public long getTimeToLive(String baseName, Locale locale)
-    {
-        return Long.getLong(TTL_PROPERTY, ResourceBundle.Control.TTL_NO_EXPIRATION_CONTROL);
     }
 }

@@ -258,20 +258,16 @@ public class LocalizationDelegate implements Serializable
             return ResourceBundle.getBundle(clazz.getName(), locale, clazz.getClassLoader(),
                     AssociativeResourceBundleControlProvider.CONTROL);
         }
-        AssociativeResourceBundleProvider provider = ModuleBundleLookup.providerFor(clazz);
-        if (null == provider)
+        Module module = clazz.getModule();
+        if (module.isNamed())
         {
-            // Only a named module gets here: a class in an unnamed module reads its bundles from its class loader.
-            String module = clazz.getModule().getName();
-            IllegalStateException ex = new IllegalStateException("Module " + module
-                    + " declares no AssociativeResourceBundleProvider as a service, so the bundles of "
-                    + clazz.getName() + " cannot be loaded");
-            if (null != I18N_LOGGER) // Defer logging until initialization is complete
-            {
-                I18N_LOGGER.log(System.Logger.Level.ERROR, "no.provider.for.module", module, ex);
-            }
-            throw ex;
+            // PROTOTYPE: the JDK loads the bundle on behalf of the class's module, through the provider interface
+            // that module declares with uses and provides, and caches it.
+            JdkProviders.prepare(clazz.getName(), clazz.getClassLoader());
+            return ResourceBundle.getBundle(clazz.getName(), locale, module);
         }
+        // A class on the class path while this library is on the module path.
+        AssociativeResourceBundleProvider provider = ModuleBundleLookup.providerFor(clazz);
         return ModuleBundleLookup.getBundle(provider, clazz.getName(), locale);
     }
 

@@ -85,6 +85,11 @@ public class NamespaceBundleLoader
     private AssociativeResourceBundleProvider moduleProvider;
 
     /**
+     * PROTOTYPE: on the module path, the module that defines the base name's provider interface, or null.
+     */
+    private Module bundleModule;
+
+    /**
      * Construct a loader for the bundles that share a base name, with this library's default control, falling back
      * as {@link LocalizationSettings} says.
      *
@@ -168,6 +173,12 @@ public class NamespaceBundleLoader
         if (LibraryMode.MODULE_PATH)
         {
             AssociativeResourceBundleProvider provider = prepareModule(loader);
+            Module module = bundleModule;
+            if (null != module)
+            {
+                // PROTOTYPE: the JDK loads the bundle on behalf of the module that defines the provider interface.
+                return BundleFallback.load(baseName, locale, fallback, l -> ResourceBundle.getBundle(baseName, l, module));
+            }
             return BundleFallback.load(baseName, locale, fallback,
                     l -> ModuleBundleLookup.getBundle(provider, baseName, l));
         }
@@ -206,12 +217,13 @@ public class NamespaceBundleLoader
     {
         if (loader == preparedFor) return moduleProvider;
         moduleProvider = null;
+        bundleModule = null;
         int lastDot = baseName.lastIndexOf('.');
         if (0 < lastDot)
         {
-            moduleProvider = ModuleBundleLookup.providerFor(baseName.substring(0, lastDot), loader);
+            bundleModule = JdkProviders.prepare(baseName, loader);
         }
-        if (null == moduleProvider)
+        if (null == bundleModule)
         {
             moduleProvider = new ControlProvider(control, loader);
         }

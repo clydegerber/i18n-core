@@ -34,17 +34,17 @@ import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.stream.Stream;
-import dev.javai18n.core.AssociativeResourceBundleProvider;
 import dev.javai18n.core.Localizable;
 import dev.javai18n.core.LocalizationSettings;
 import dev.javai18n.core.NamespaceBundleLoader;
 import dev.javai18n.core.test.servicemodule.ServiceBundles;
 import dev.javai18n.core.test.servicemodule.ServiceGreeter;
+import dev.javai18n.core.test.servicemodule.spi.ServiceGreeterProvider;
+import dev.javai18n.core.test.servicetext.spi.messagesProvider;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -93,6 +93,8 @@ public class TestModuleServiceProvider
         assumeTrue(getClass().getModule().isNamed(), "Providers are used only on the module path");
         copyClass(ServiceBundles.class);
         copyClass(ServiceGreeter.class);
+        copyClass(ServiceGreeterProvider.class);
+        copyClass(messagesProvider.class);
         write(CLASS_PACKAGE, "ServiceGreeterBundle.json", "{ \"greeting\": \"Hello\" }");
         write(CLASS_PACKAGE, "ServiceGreeterBundle_fr.json", "{ \"greeting\": \"Bonjour\" }");
         write(TEXT_PACKAGE, "messagesBundle.json", "{ \"greeting\": \"first\" }");
@@ -111,11 +113,15 @@ public class TestModuleServiceProvider
                 .requires("dev.javai18n.core")
                 .exports(CLASS_PACKAGE)
                 .opens(CLASS_PACKAGE, Set.of("dev.javai18n.core"))
-                .opens(TEXT_PACKAGE, Set.of("dev.javai18n.core"));
+                .opens(TEXT_PACKAGE, Set.of("dev.javai18n.core"))
+                .exports(ServiceGreeterProvider.class.getPackageName(), Set.of("dev.javai18n.core"))
+                .exports(messagesProvider.class.getPackageName(), Set.of("dev.javai18n.core"))
+                .uses(ServiceGreeterProvider.class.getName())
+                .uses(messagesProvider.class.getName());
         if (withProvider)
         {
-            builder.provides(AssociativeResourceBundleProvider.class.getName(),
-                    List.of(ServiceBundles.class.getName()));
+            builder.provides(ServiceGreeterProvider.class.getName(), List.of(ServiceBundles.class.getName()));
+            builder.provides(messagesProvider.class.getName(), List.of(ServiceBundles.class.getName()));
         }
         ModuleLayer parent = getClass().getModule().getLayer();
         Configuration configuration = parent.configuration()
@@ -130,9 +136,7 @@ public class TestModuleServiceProvider
     @AfterEach
     public void tearDown()
     {
-        System.clearProperty(ServiceBundles.TTL_PROPERTY);
         LocalizationSettings.restoreDefaults();
-        AssociativeResourceBundleProvider.clearCache();
     }
 
     /**
@@ -158,53 +162,24 @@ public class TestModuleServiceProvider
     }
 
     /**
-     * By default a bundle stays cached until clearCache.
+     * The JDK caches the bundles, and ResourceBundle.clearCache with the module's class loader clears them, although
+     * this library made the call.
      *
      * @throws IOException if the bundle file cannot be changed.
      */
     @Test
-    public void testClearCache() throws IOException
+    public void testClearCacheByClassLoader() throws IOException
     {
         ResourceBundle first = text();
         write(TEXT_PACKAGE, "messagesBundle.json", "{ \"greeting\": \"second\" }");
         assertSame(first, text());
-        AssociativeResourceBundleProvider.clearCache();
+        ResourceBundle.clearCache(loader);
         assertEquals("second", text().getString("greeting"));
     }
 
     /**
-     * A bundle whose time to live has passed is read again.
-     *
-     * @throws Exception if the bundle file cannot be changed.
-     */
-    @Test
-    public void testTimeToLive() throws Exception
-    {
-        System.setProperty(ServiceBundles.TTL_PROPERTY, "50");
-        assertEquals("first", text().getString("greeting"));
-        write(TEXT_PACKAGE, "messagesBundle.json", "{ \"greeting\": \"second\" }");
-        assertEquals("first", text().getString("greeting"));
-        Thread.sleep(100);
-        assertEquals("second", text().getString("greeting"));
-    }
-
-    /**
-     * A time to live of TTL_DONT_CACHE reads the bundle at every lookup.
-     *
-     * @throws IOException if the bundle file cannot be changed.
-     */
-    @Test
-    public void testDontCache() throws IOException
-    {
-        System.setProperty(ServiceBundles.TTL_PROPERTY, String.valueOf(ResourceBundle.Control.TTL_DONT_CACHE));
-        assertEquals("first", text().getString("greeting"));
-        write(TEXT_PACKAGE, "messagesBundle.json", "{ \"greeting\": \"second\" }");
-        assertEquals("second", text().getString("greeting"));
-    }
-
-    /**
-     * Without a provider declared as a service, a Localizable class in the module fails with a message that names
-     * the module, and NamespaceBundleLoader finds no bundle.
+     * Without providers for its interfaces, a Localizable class in the module and NamespaceBundleLoader find no
+     * bundle.
      *
      * @throws Exception if the class cannot be created.
      */
@@ -213,8 +188,7 @@ public class TestModuleServiceProvider
     {
         loader = defineModule(false);
         Localizable greeter = greeter(Locale.ROOT);
-        IllegalStateException thrown = assertThrows(IllegalStateException.class, greeter::getResourceBundle);
-        assertTrue(thrown.getMessage().contains(MODULE), thrown.getMessage());
+        assertThrows(MissingResourceException.class, greeter::getResourceBundle);
         assertThrows(MissingResourceException.class, this::text);
     }
 
@@ -233,7 +207,10 @@ public class TestModuleServiceProvider
             protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException
             {
                 // Define this test's classes here rather than finding the test module's copies.
-                if (!name.startsWith(CLASS_PACKAGE + ".")) return super.loadClass(name, resolve);
+                if (!name.startsWith(CLASS_PACKAGE + ".") && !name.startsWith(TEXT_PACKAGE + "."))
+                {
+                    return super.loadClass(name, resolve);
+                }
                 synchronized (getClassLoadingLock(name))
                 {
                     Class<?> c = findLoadedClass(name);

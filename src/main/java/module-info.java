@@ -23,8 +23,9 @@
 module dev.javai18n.core
 {
     exports dev.javai18n.core;
+    exports dev.javai18n.core.spi;
     requires transitive java.xml;
     requires transitive tools.jackson.databind;
-    uses dev.javai18n.core.AssociativeResourceBundleProvider;
-    provides dev.javai18n.core.AssociativeResourceBundleProvider with dev.javai18n.core.internal.BundleProvider;
+    uses dev.javai18n.core.spi.LocalizableLoggerProvider;
+    provides dev.javai18n.core.spi.LocalizableLoggerProvider with dev.javai18n.core.spi.ModuleProviderImpl;
 }

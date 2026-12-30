@@ -19,16 +19,23 @@ package dev.javai18n.core.test.spi;
 import dev.javai18n.core.AssociativeResourceBundleProvider;
 
 /**
- * The provider that this module declares as a service, through which the library loads the module's bundles. It
- * also implements the ResourceBundleProvider interfaces in this package, which tests that call
- * ResourceBundle.getBundle directly need on the module path.
+ * An AssociativeResourceBundleProvider that implements the ResourceBundleProvider interfaces defined in this module.
  */
 public class ModuleProviderImpl extends AssociativeResourceBundleProvider
         implements LocalizableSuperProvider,
+                   LocalizableSub1Provider,
+                   LocalizableSub2Provider,
                    LocalizableSub3Provider,
+                   TestInnerLocalizable$LocalizableSuperProvider,
+                   TestInnerLocalizable$LocalizableSub1Provider,
+                   TestInnerLocalizable$LocalizableSub2Provider,
+                   TestInnerLocalizable$LocalizableSub3Provider,
                    EmptyJsonNonEmptyPropertiesProvider,
                    JsonPropertiesProvider,
                    EmptyXmlNonEmptyPropertiesProvider,
-                   XmlPropertiesProvider
+                   XmlPropertiesProvider,
+                   FallbackLocalizableProvider,
+                   SerializableLocalizableProvider,
+                   messagesProvider
 {
 }
