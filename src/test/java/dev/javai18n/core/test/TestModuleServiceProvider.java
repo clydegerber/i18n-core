@@ -23,6 +23,8 @@ import java.lang.module.ModuleFinder;
 import java.lang.module.ModuleReader;
 import java.lang.module.ModuleReference;
 import java.net.URI;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -39,6 +41,7 @@ import dev.javai18n.core.NamespaceBundleLoader;
 import dev.javai18n.core.test.servicemodule.ServiceBundles;
 import dev.javai18n.core.test.servicemodule.ServiceGreeter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -213,6 +216,38 @@ public class TestModuleServiceProvider
         IllegalStateException thrown = assertThrows(IllegalStateException.class, greeter::getResourceBundle);
         assertTrue(thrown.getMessage().contains(MODULE), thrown.getMessage());
         assertThrows(MissingResourceException.class, this::text);
+    }
+
+    /**
+     * A Localizable class in an unnamed module, as when an application is on the class path while this library is on
+     * the module path, finds its bundles through its class loader, and so does NamespaceBundleLoader.
+     *
+     * @throws Exception if the class cannot be created.
+     */
+    @Test
+    public void testLocalizableInUnnamedModule() throws Exception
+    {
+        ClassLoader unnamed = new URLClassLoader(new URL[] {dir.toUri().toURL()}, getClass().getClassLoader())
+        {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException
+            {
+                // Define this test's classes here rather than finding the test module's copies.
+                if (!name.startsWith(CLASS_PACKAGE + ".")) return super.loadClass(name, resolve);
+                synchronized (getClassLoadingLock(name))
+                {
+                    Class<?> c = findLoadedClass(name);
+                    return (null != c) ? c : findClass(name);
+                }
+            }
+        };
+        Class<?> greeterClass = unnamed.loadClass(ServiceGreeter.class.getName());
+        assertFalse(greeterClass.getModule().isNamed());
+        LocalizationSettings.setFallbackLocaleSource(() -> Locale.ROOT);
+        Localizable greeter = (Localizable) greeterClass.getConstructor(Locale.class).newInstance(Locale.FRENCH);
+        assertEquals("Bonjour", greeter.getResourceBundle().getString("greeting"));
+        assertEquals("first", new NamespaceBundleLoader(TEXT_BASE_NAME).getBundle(Locale.ROOT, unnamed)
+                .getString("greeting"));
     }
 
     private ResourceBundle text()

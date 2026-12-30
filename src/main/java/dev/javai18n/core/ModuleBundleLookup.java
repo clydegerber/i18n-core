@@ -38,6 +38,9 @@ import java.util.WeakHashMap;
  * the time its {@link AssociativeResourceBundleProvider#getTimeToLive(String, Locale)} gives, or until
  * {@link #clearCache()}.</p>
  *
+ * <p>A class in an unnamed module, on the class path while this library is on the module path, gets a provider of
+ * its own that loads its bundles from its class loader with the class path's control.</p>
+ *
  * <p>There is one instance of each provider class, kept with that class, and the provider for a Localizable class is
  * kept with that class, both in a ClassValue. Nothing here holds a provider, or so its class loader, strongly, so an
  * application server can unload an application whose module declares a provider.</p>
@@ -75,6 +78,14 @@ final class ModuleBundleLookup
         protected Optional<AssociativeResourceBundleProvider> computeValue(Class<?> clazz)
         {
             Module module = clazz.getModule();
+            if (!module.isNamed())
+            {
+                // A class on the class path while this library is on the module path: load its bundles from its
+                // class loader with the control the class path uses.
+                ClassLoader loader = clazz.getClassLoader();
+                return (null == loader) ? Optional.empty()
+                        : Optional.of(new ControlProvider(AssociativeResourceBundleControlProvider.CONTROL, loader));
+            }
             ModuleLayer layer = module.getLayer();
             if (null == layer) return Optional.empty();
             return ServiceLoader.load(layer, AssociativeResourceBundleProvider.class).stream()
@@ -152,10 +163,18 @@ final class ModuleBundleLookup
         }
         if (null == chain)
         {
-            String module = provider.getClass().getModule().getName();
-            throw new MissingResourceException("No bundle for " + baseName + " in locale " + locale
-                    + " from the provider of module " + module + ". If the bundle files exist, check that module "
-                    + module + " opens their package to dev.javai18n.core.", baseName, "");
+            String message = "No bundle for " + baseName + " in locale " + locale;
+            if (provider instanceof ControlProvider)
+            {
+                message += " from the " + provider;
+            }
+            else
+            {
+                String module = provider.getClass().getModule().getName();
+                message += " from the provider of module " + module + ". If the bundle files exist, check that"
+                        + " module " + module + " opens their package to dev.javai18n.core.";
+            }
+            throw new MissingResourceException(message, baseName, "");
         }
         if (ResourceBundle.Control.TTL_DONT_CACHE == timeToLive)
         {

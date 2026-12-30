@@ -261,6 +261,7 @@ public class LocalizationDelegate implements Serializable
         AssociativeResourceBundleProvider provider = ModuleBundleLookup.providerFor(clazz);
         if (null == provider)
         {
+            // Only a named module gets here: a class in an unnamed module reads its bundles from its class loader.
             String module = clazz.getModule().getName();
             IllegalStateException ex = new IllegalStateException("Module " + module
                     + " declares no AssociativeResourceBundleProvider as a service, so the bundles of "
