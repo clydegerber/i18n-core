@@ -20,9 +20,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Consolidates module-level registrations for the i18n module.
- * Ensures that the {@link dev.javai18n.core.GetResourceBundleCallback} and
- * {@link dev.javai18n.core.AttributeCollection} package are registered
- * exactly once, regardless of which class triggers the initialization first.
+ * Ensures that this module's {@link dev.javai18n.core.AttributeCollection} package is registered
+ * exactly once, regardless of which class triggers the initialization first. On the module path, this
+ * module's bundles are loaded through the {@link AssociativeResourceBundleProvider} it declares as a service.
  */
 public final class I18NModuleRegistrar
 {
@@ -39,8 +39,6 @@ public final class I18NModuleRegistrar
     {
         if (registered.compareAndSet(false, true))
         {
-            GetResourceBundleRegistrar.registerGetResourceBundleCallback(
-                ModuleResourceBundleCallback.GET_BUNDLE_CALLBACK);
             AttributeCollectionResourceBundle.registerAttributeCollectionPackage(
                 I18NModuleRegistrar.class.getPackageName());
         }

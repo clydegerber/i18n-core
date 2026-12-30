@@ -30,7 +30,7 @@ import java.util.WeakHashMap;
 /**
  * On the module path, loads bundles through the {@link AssociativeResourceBundleProvider} that a module declares as
  * a service with {@code provides dev.javai18n.core.AssociativeResourceBundleProvider with ...}, without the JDK's
- * per-base-name provider interfaces, {@code uses} declarations or a {@link GetResourceBundleCallback}.
+ * per-base-name provider interfaces or {@code uses} declarations.
  *
  * <p>A module's provider answers for the base names in that module's packages. For each candidate locale, from the
  * most specific to the root locale, it reads the bundle for exactly that locale, and the bundles found are chained
@@ -182,6 +182,18 @@ final class ModuleBundleLookup
                 provider.moduleBundles.clear();
             }
         }
+    }
+
+    /**
+     * Return the class of a bundle, or, for a bundle this class chained, the class of the bundle the provider
+     * returned.
+     *
+     * @param bundle The bundle.
+     * @return Its class.
+     */
+    static Class<?> bundleClass(ResourceBundle bundle)
+    {
+        return (bundle instanceof ChainedBundle chained) ? chained.level.getClass() : bundle.getClass();
     }
 
     /**

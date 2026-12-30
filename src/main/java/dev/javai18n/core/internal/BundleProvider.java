@@ -14,13 +14,20 @@
  * limitations under the License.
  */
 
-package dev.javai18n.core.test.spi;
+package dev.javai18n.core.internal;
 
-import java.util.spi.ResourceBundleProvider;
+import dev.javai18n.core.AssociativeResourceBundleProvider;
 
 /**
- * The service provider interface for the SerializableLocalizable class.
+ * The provider that this library's module declares as a service, through which its own bundles, such as those of
+ * {@code LocalizableLogger}, are loaded on the module path. This package is not exported.
  */
-public interface SerializableLocalizableProvider extends ResourceBundleProvider
+public class BundleProvider extends AssociativeResourceBundleProvider
 {
+    /**
+     * Constructs a new BundleProvider. Invoked by the service loader.
+     */
+    public BundleProvider()
+    {
+    }
 }

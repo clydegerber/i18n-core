@@ -19,8 +19,8 @@ import java.util.Locale;
 import dev.javai18n.core.LocalizableImpl;
 
 /**
- * A Localizable class in TestModuleServiceProvider's module, which registers no GetResourceBundleCallback, so that
- * its bundles are loaded through the module's provider. The test copies this class into that module.
+ * A Localizable class in TestModuleServiceProvider's module, so that its bundles are loaded through that module's
+ * provider. The test copies this class into that module.
  */
 public class ServiceGreeter extends LocalizableImpl
 {

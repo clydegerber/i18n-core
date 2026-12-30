@@ -53,9 +53,10 @@ public class Resource
      *
      * @return The localized Object associated with the Resource's key from
      *         the ResourceBundle provided by source.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException if no callback has been registered for the module.
+     * @throws IllegalStateException on the module path, if the module declares no
+     *         AssociativeResourceBundleProvider as a service.
      */
-    public final Object getObject() throws NoCallbackRegisteredForModuleException
+    public final Object getObject()
     {
         return source.getResourceBundle().getObject(key);
     }
@@ -65,9 +66,10 @@ public class Resource
      *
      * @return The localized String associated with the Resource's key from
      *         the ResourceBundle provided by source.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException if no callback has been registered for the module.
+     * @throws IllegalStateException on the module path, if the module declares no
+     *         AssociativeResourceBundleProvider as a service.
      */
-    public final String getString() throws NoCallbackRegisteredForModuleException
+    public final String getString()
     {
         return source.getResourceBundle().getString(key);
     }
@@ -77,9 +79,10 @@ public class Resource
      *
      * @return The localized String array associated with the Resource's key
      *         from the ResourceBundle provided by source.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException if no callback has been registered for the module.
+     * @throws IllegalStateException on the module path, if the module declares no
+     *         AssociativeResourceBundleProvider as a service.
      */
-    public final String[] getStringArray() throws NoCallbackRegisteredForModuleException
+    public final String[] getStringArray()
     {
         return source.getResourceBundle().getStringArray(key);
     }

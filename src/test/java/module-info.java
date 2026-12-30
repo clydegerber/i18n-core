@@ -26,25 +26,13 @@ module dev.javai18n.core.test
     // Exported so that the JDK can use this module's providers when another module calls getBundle.
     exports dev.javai18n.core.test.spi;
     opens dev.javai18n.core.test;
-    // The ResourceBundleProvider interfaces and implementations that this module uses and provides.
-    // Note that a separate interface must be provided for each Localizable class. A common implementation for all
-    // of the interfaces is provided.
+    // The library loads this module's bundles through this provider.
+    provides dev.javai18n.core.AssociativeResourceBundleProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
+    // Per-base-name provider interfaces, for the tests that call ResourceBundle.getBundle directly.
     uses dev.javai18n.core.test.spi.LocalizableSuperProvider;
     provides dev.javai18n.core.test.spi.LocalizableSuperProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
-    uses dev.javai18n.core.test.spi.LocalizableSub1Provider;
-    provides dev.javai18n.core.test.spi.LocalizableSub1Provider with dev.javai18n.core.test.spi.ModuleProviderImpl;
-    uses dev.javai18n.core.test.spi.LocalizableSub2Provider;
-    provides dev.javai18n.core.test.spi.LocalizableSub2Provider with dev.javai18n.core.test.spi.ModuleProviderImpl;
     uses dev.javai18n.core.test.spi.LocalizableSub3Provider;
     provides dev.javai18n.core.test.spi.LocalizableSub3Provider with dev.javai18n.core.test.spi.ModuleProviderImpl;
-    uses dev.javai18n.core.test.spi.TestInnerLocalizable$LocalizableSuperProvider;
-    provides dev.javai18n.core.test.spi.TestInnerLocalizable$LocalizableSuperProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
-    uses dev.javai18n.core.test.spi.TestInnerLocalizable$LocalizableSub1Provider;
-    provides dev.javai18n.core.test.spi.TestInnerLocalizable$LocalizableSub1Provider with dev.javai18n.core.test.spi.ModuleProviderImpl;
-    uses dev.javai18n.core.test.spi.TestInnerLocalizable$LocalizableSub2Provider;
-    provides dev.javai18n.core.test.spi.TestInnerLocalizable$LocalizableSub2Provider with dev.javai18n.core.test.spi.ModuleProviderImpl;
-    uses dev.javai18n.core.test.spi.TestInnerLocalizable$LocalizableSub3Provider;
-    provides dev.javai18n.core.test.spi.TestInnerLocalizable$LocalizableSub3Provider with dev.javai18n.core.test.spi.ModuleProviderImpl;
     uses dev.javai18n.core.test.spi.EmptyJsonNonEmptyPropertiesProvider;
     provides dev.javai18n.core.test.spi.EmptyJsonNonEmptyPropertiesProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
     uses dev.javai18n.core.test.spi.JsonPropertiesProvider;
@@ -53,10 +41,4 @@ module dev.javai18n.core.test
     provides dev.javai18n.core.test.spi.EmptyXmlNonEmptyPropertiesProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
     uses dev.javai18n.core.test.spi.XmlPropertiesProvider;
     provides dev.javai18n.core.test.spi.XmlPropertiesProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
-    uses dev.javai18n.core.test.spi.FallbackLocalizableProvider;
-    provides dev.javai18n.core.test.spi.FallbackLocalizableProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
-    uses dev.javai18n.core.test.spi.SerializableLocalizableProvider;
-    provides dev.javai18n.core.test.spi.SerializableLocalizableProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
-    // Provided but not used: NamespaceBundleLoader lets the library's module use it.
-    provides dev.javai18n.core.test.spi.messagesProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
 }

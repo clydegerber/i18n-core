@@ -40,9 +40,8 @@
  * {@link dev.javai18n.core.AttributeCollectionResourceBundle}. On the class path,
  * {@link dev.javai18n.core.AssociativeResourceBundleControl} is installed automatically through
  * {@link dev.javai18n.core.AssociativeResourceBundleControlProvider}. On the module path, each module declares
- * its bundles through a subclass of {@link dev.javai18n.core.AssociativeResourceBundleProvider} and registers a
- * {@link dev.javai18n.core.GetResourceBundleCallback} with {@link dev.javai18n.core.GetResourceBundleRegistrar}.
- * The same application code works in either mode.</p>
+ * a subclass of {@link dev.javai18n.core.AssociativeResourceBundleProvider} as a service; see the
+ * {@code LocalizationDelegate} documentation. The same application code works in either mode.</p>
  *
  * <h2>Logging</h2>
  * <p>{@link dev.javai18n.core.LocalizableLogger} is a {@link java.lang.System.Logger} that is also

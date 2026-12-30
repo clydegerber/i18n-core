@@ -38,11 +38,9 @@ import java.util.function.Supplier;
  * {@link AssociativeResourceBundleControl}, in a cache of their own for each instance, so that a plain getBundle call for the same
  * base name in the same class loader neither affects them nor sees them.</p>
  *
- * <p>On the module path, bundles are loaded through the provider interface that the JDK derives from the base
- * name, such as {@code com.example.spi.messagesProvider}. The module that contains the bundles provides that
- * interface with a subclass of {@link AssociativeResourceBundleProvider} and exports the interface's package, at
- * least to {@code dev.javai18n.core}. It needs no {@code uses} declaration and no
- * {@link GetResourceBundleCallback}. The base name must therefore have a package.</p>
+ * <p>On the module path, bundles are loaded through the {@link AssociativeResourceBundleProvider} that the module
+ * containing the base name's package declares as a service, even if that package contains only bundle files. The
+ * base name must therefore have a package.</p>
  *
  * <p>An adapter that has settings of its own, such as a framework's message source, can give an instance its own
  * control and fallback locale with {@link #NamespaceBundleLoader(String, AssociativeResourceBundleControl, Supplier)}.
@@ -141,7 +139,8 @@ public class NamespaceBundleLoader
      * @param locale The locale.
      * @return The bundle for the locale, or for the fallback locale or the base bundle if there is none for it.
      * @throws NullPointerException if locale is null.
-     * @throws MissingResourceException if there is no bundle for the locale, the fallback locale or the base name.
+     * @throws MissingResourceException if there is no bundle for the locale, the fallback locale or the base name,
+     *         or if, on the module path, no module declares a provider as a service for the base name's package.
      */
     public ResourceBundle getBundle(Locale locale)
     {
@@ -157,7 +156,8 @@ public class NamespaceBundleLoader
      *        to.
      * @return The bundle for the locale, or for the fallback locale or the base bundle if there is none for it.
      * @throws NullPointerException if locale or loader is null.
-     * @throws MissingResourceException if there is no bundle for the locale, the fallback locale or the base name.
+     * @throws MissingResourceException if there is no bundle for the locale, the fallback locale or the base name,
+     *         or if, on the module path, no module declares a provider as a service for the base name's package.
      */
     public ResourceBundle getBundle(Locale locale, ClassLoader loader)
     {
@@ -168,12 +168,13 @@ public class NamespaceBundleLoader
         if (LibraryMode.MODULE_PATH)
         {
             AssociativeResourceBundleProvider provider = prepareModule(loader);
-            if (null != provider)
+            if (null == provider)
             {
-                return BundleFallback.load(baseName, locale, fallback,
-                        l -> ModuleBundleLookup.getBundle(provider, baseName, l));
+                throw new MissingResourceException("No module declares an AssociativeResourceBundleProvider as a"
+                        + " service for the package of " + baseName, baseName, "");
             }
-            return BundleFallback.load(baseName, locale, fallback, l -> ResourceBundle.getBundle(baseName, l));
+            return BundleFallback.load(baseName, locale, fallback,
+                    l -> ModuleBundleLookup.getBundle(provider, baseName, l));
         }
         ClassLoader isolated = isolate(loader);
         return BundleFallback.load(baseName, locale, fallback,
@@ -199,8 +200,7 @@ public class NamespaceBundleLoader
 
     /**
      * On the module path, find the provider that the module containing the base name's package declares as a
-     * service. If there is none, let this library's module use the provider interface for the base name, if the
-     * given class loader can load it, so that ResourceBundle.getBundle, called from this module, finds its providers.
+     * service, among those the given class loader can see.
      *
      * @param loader The class loader.
      * @return The provider the module declares as a service, or null.
@@ -213,19 +213,6 @@ public class NamespaceBundleLoader
         if (0 < lastDot)
         {
             moduleProvider = ModuleBundleLookup.providerFor(baseName.substring(0, lastDot), loader);
-        }
-        if (0 < lastDot && null == moduleProvider)
-        {
-            String providerName = baseName.substring(0, lastDot) + ".spi." + baseName.substring(lastDot + 1)
-                    + "Provider";
-            try
-            {
-                NamespaceBundleLoader.class.getModule().addUses(Class.forName(providerName, false, loader));
-            }
-            catch (ClassNotFoundException ex)
-            {
-                // No provider interface: getBundle finds only what it would find without one.
-            }
         }
         preparedFor = loader;
         return moduleProvider;

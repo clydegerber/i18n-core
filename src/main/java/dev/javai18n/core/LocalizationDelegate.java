@@ -64,18 +64,19 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * a server, can set the fallback locale to {@link Locale#ROOT} with
  * {@link LocalizationSettings#setFallbackLocaleSource}.</p>
  *
- * <h2>Callback registration</h2>
- * <p>On the module path, bundles are loaded through the {@link GetResourceBundleCallback} registered with
- * {@link GetResourceBundleRegistrar} for the module of each class in the hierarchy. Each module that contains
- * {@code Localizable} classes must register a singleton callback before their bundles are first loaded,
- * typically in a static block:</p>
+ * <h2>The module path</h2>
+ * <p>On the module path, each class's bundles are loaded through the module that contains the class. A module that
+ * contains {@code Localizable} classes declares a subclass of {@link AssociativeResourceBundleProvider} as a
+ * service, and opens the packages that contain bundle files to this library so that it can read them. A subclass in
+ * another module needs that module's declaration as well.</p>
  * <pre>{@code
- * static
- * {
- *     GetResourceBundleRegistrar.registerGetResourceBundleCallback(callback);
- * }
+ * opens com.example to dev.javai18n.core;
+ * provides dev.javai18n.core.AssociativeResourceBundleProvider with com.example.internal.Bundles;
  * }</pre>
- * <p>A subclass in another module needs that module's callback as well.</p>
+ * <p>This library then loads and caches the module's bundles itself; see
+ * {@link AssociativeResourceBundleProvider#clearCache()} and
+ * {@link AssociativeResourceBundleProvider#getTimeToLive(String, Locale)}.</p>
+ *
  *
  * <p>On the class path, callbacks are not used and applications need not register one. Each class's bundle is
  * loaded with the class's own class loader and this library's {@link AssociativeResourceBundleControl}, passed
@@ -133,8 +134,8 @@ public class LocalizationDelegate implements Serializable
      * Set the current Locale for ResourceBundles provided by the object.
      *
      * @param locale The intended Locale for ResourceBundles provided by the object.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException if a callback has not been registered for the
-     *         module.
+     * @throws IllegalStateException on the module path, if the module declares no
+     *         AssociativeResourceBundleProvider as a service.
      */
     public void setBundleLocale(Locale locale)
     {
@@ -168,8 +169,8 @@ public class LocalizationDelegate implements Serializable
      * Returns the ResourceBundle for the object according to its locale.
      *
      * @return The ResourceBundle for the object according to its locale.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException if a callback has not been registered for the
-     *         module.
+     * @throws IllegalStateException on the module path, if the module declares no
+     *         AssociativeResourceBundleProvider as a service.
      */
     public ResourceBundle getResourceBundle()
     {
@@ -189,12 +190,11 @@ public class LocalizationDelegate implements Serializable
     }
 
     /**
-     * Get a NestedResourceBundle for the localizedObject and its current locale. On the module path, subclasses in
-     * different modules must ensure that a GetResourceBundleCallback from their module is registered with the
-     * GetResourceBundleRegistrar.
+     * Get a NestedResourceBundle for the localizedObject and its current locale. On the module path, each module
+     * that contains a class in the hierarchy declares a subclass of AssociativeResourceBundleProvider as a service.
      * @return A NestedResourceBundle associated with this object's class and locale.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException on the module path, if no callback has been
-     *         registered for the module.
+     * @throws IllegalStateException on the module path, if the module declares no
+     *         AssociativeResourceBundleProvider as a service.
      */
     protected NestedResourceBundle getNestedResourceBundle()
     {
@@ -234,8 +234,8 @@ public class LocalizationDelegate implements Serializable
      * @return The bundle.
      * @throws MissingResourceException if the class has no bundle for this object's locale, the fallback locale or
      *         the base bundle.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException on the module path, if no callback has been
-     *         registered for the class's module.
+     * @throws IllegalStateException on the module path, if the class's module declares no
+     *         AssociativeResourceBundleProvider as a service.
      */
     private ResourceBundle loadBundle(Class<?> clazz)
     {
@@ -244,8 +244,7 @@ public class LocalizationDelegate implements Serializable
     }
 
     /**
-     * Load the bundle for a class in the given locale with ResourceBundle.getBundle, which falls back to the JVM's
-     * default locale.
+     * Load the bundle for a class in the given locale, without falling back to another locale on the module path.
      *
      * @param clazz The class whose bundle is loaded.
      * @param locale The locale.
@@ -259,35 +258,26 @@ public class LocalizationDelegate implements Serializable
             return ResourceBundle.getBundle(clazz.getName(), locale, clazz.getClassLoader(),
                     AssociativeResourceBundleControlProvider.CONTROL);
         }
-        Module module = clazz.getModule();
-        GetResourceBundleCallback caller = GetResourceBundleRegistrar.getCallbackForModule(module);
-        if (null == caller)
+        AssociativeResourceBundleProvider provider = ModuleBundleLookup.providerFor(clazz);
+        if (null == provider)
         {
-            // A registered callback comes first, so that a module that has one keeps the JDK's cache, which
-            // ResourceBundle.clearCache clears. Otherwise the module's provider, if it declares one as a service.
-            AssociativeResourceBundleProvider provider = ModuleBundleLookup.providerFor(clazz);
-            if (null != provider)
-            {
-                return ModuleBundleLookup.getBundle(provider, clazz.getName(), locale);
-            }
-            NoCallbackRegisteredForModuleException ex = new NoCallbackRegisteredForModuleException(module.getName());
+            String module = clazz.getModule().getName();
+            IllegalStateException ex = new IllegalStateException("Module " + module
+                    + " declares no AssociativeResourceBundleProvider as a service, so the bundles of "
+                    + clazz.getName() + " cannot be loaded");
             if (null != I18N_LOGGER) // Defer logging until initialization is complete
             {
-                I18N_LOGGER.log(System.Logger.Level.ERROR, "no.callback.for.module", module.getName(), ex);
+                I18N_LOGGER.log(System.Logger.Level.ERROR, "no.provider.for.module", module, ex);
             }
             throw ex;
         }
-        // One might expect the following to work and eliminate the need for the callback:
-        // delegate = ResourceBundle.getBundle(clazz.getName(), getLocale(), module);
-        // That was not my experience, despite trying various combinations of "uses" and "opens" statements
-        // in module-info.java files and --add-opens and --add-reads options to the command line.
-        return caller.getResourceBundle(clazz.getName(), locale);
+        return ModuleBundleLookup.getBundle(provider, clazz.getName(), locale);
     }
 
     /**
      * Updates the ResourceBundle for the object based on its current locale.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException if a callback has not been registered for the
-     *         module.
+     * @throws IllegalStateException on the module path, if the module declares no
+     *         AssociativeResourceBundleProvider as a service.
      */
     public void updateResourceBundle()
     {

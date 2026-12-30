@@ -35,11 +35,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   JSON and XML bundles only on the class path, and only when the library is on
   the application class path. This class also works in a Spring Boot
   executable jar, a web application or an application server, and on the
-  module path, where the module that contains the bundles provides their
-  provider interface and exports its package, without a `uses` declaration or
-  a `GetResourceBundleCallback`. An adapter with settings of its own can give
-  a loader its own control, for another suffix or a time to live on the class
-  path, and its own fallback locale.
+  module path, through the provider that the module declares as a service. An
+  adapter with settings of its own can give a loader its own control, for
+  another suffix or a time to live on the class path, and its own fallback
+  locale.
+
+### Changed
+
+- **Breaking:** on the module path, a module now makes its bundles available to
+  the library with a single service declaration. It declares a subclass of
+  `AssociativeResourceBundleProvider` as a service, with
+  `provides dev.javai18n.core.AssociativeResourceBundleProvider with ...`, and
+  opens the packages that contain bundle files to `dev.javai18n.core`, in place
+  of a provider interface for each bundle and `uses` declarations. The library
+  loads the bundles of the module's `Localizable` classes and of
+  `NamespaceBundleLoader` through the provider, including those in packages
+  that contain only bundle files, and works in a module layer of its own, in a
+  jlink image and in a native image. It caches these bundles itself, so
+  `ResourceBundle.clearCache()` doesn't clear them:
+  `AssociativeResourceBundleProvider.clearCache()` does, and a subclass can
+  override `getTimeToLive(String, Locale)` to have them expire. If a module
+  declares no provider, the first lookup of one of its `Localizable` classes
+  throws an `IllegalStateException` that names the module.
+
+### Removed
+
+- `GetResourceBundleCallback`, `GetResourceBundleRegistrar`,
+  `ModuleResourceBundleCallback` and `NoCallbackRegisteredForModuleException`,
+  which the provider service replaces. To migrate a module, remove its callback
+  registration, and replace its `uses` and `provides` declarations for each
+  bundle's provider interface with one `provides` declaration of its
+  `AssociativeResourceBundleProvider` subclass as the service.
+- The `dev.javai18n.core.spi` package and its `LocalizableLoggerProvider`
+  interface. The library's own bundles load through the provider its module
+  declares as a service.
 
 ### Fixed
 
@@ -54,9 +83,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `AbstractResourceBundleProvider` does. It read them from the module that called
   `ResourceBundle.getBundle`, so on the module path it found nothing when a
   framework made the call, for example Spring's `ResourceBundleMessageSource`.
-  Calls through the callbacks registered with `GetResourceBundleRegistrar` come
-  from the provider's own module, so they are unaffected, and an instance of
-  `AssociativeResourceBundleProvider` itself still reads from the calling module.
+  An instance of `AssociativeResourceBundleProvider` itself still reads from the
+  calling module.
 - On the module path, `AssociativeResourceBundleProvider` now finds the same
   bundles as `AssociativeResourceBundleControl` does on the class path. It tried
   only its own suffix. It now also tries the default suffix, `Bundle`, and the

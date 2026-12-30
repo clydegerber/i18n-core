@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.MissingResourceException;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
@@ -39,6 +40,8 @@ import dev.javai18n.core.test.servicemodule.ServiceBundles;
 import dev.javai18n.core.test.servicemodule.ServiceGreeter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,10 +50,9 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Tests a module that declares {@code provides dev.javai18n.core.AssociativeResourceBundleProvider with ...} and
- * nothing else for this library: no provider interface per base name, no {@code uses} declaration and no
- * GetResourceBundleCallback. The module is defined at run time in a new module layer, from a directory that holds
- * copies of {@link ServiceBundles} and {@link ServiceGreeter} and bundle files the tests can change. The tests run on
- * the module path only.
+ * nothing else for this library: no provider interface per base name and no {@code uses} declaration. The module is
+ * defined at run time in a new module layer, from a directory that holds copies of {@link ServiceBundles} and
+ * {@link ServiceGreeter} and bundle files the tests can change. The tests run on the module path only.
  */
 public class TestModuleServiceProvider
 {
@@ -69,8 +71,6 @@ public class TestModuleServiceProvider
     private Path dir;
 
     private ClassLoader loader;
-
-    private ModuleLayer layer;
 
     /**
      * Construct the test.
@@ -93,18 +93,32 @@ public class TestModuleServiceProvider
         write(CLASS_PACKAGE, "ServiceGreeterBundle.json", "{ \"greeting\": \"Hello\" }");
         write(CLASS_PACKAGE, "ServiceGreeterBundle_fr.json", "{ \"greeting\": \"Bonjour\" }");
         write(TEXT_PACKAGE, "messagesBundle.json", "{ \"greeting\": \"first\" }");
-        ModuleDescriptor descriptor = ModuleDescriptor.newModule(MODULE)
+        loader = defineModule(true);
+    }
+
+    /**
+     * Define the module in a new layer and return its class loader.
+     *
+     * @param withProvider Whether the module declares its provider as a service.
+     * @return The module's class loader.
+     */
+    private ClassLoader defineModule(boolean withProvider)
+    {
+        ModuleDescriptor.Builder builder = ModuleDescriptor.newModule(MODULE)
                 .requires("dev.javai18n.core")
                 .exports(CLASS_PACKAGE)
                 .opens(CLASS_PACKAGE, Set.of("dev.javai18n.core"))
-                .opens(TEXT_PACKAGE, Set.of("dev.javai18n.core"))
-                .provides(AssociativeResourceBundleProvider.class.getName(), List.of(ServiceBundles.class.getName()))
-                .build();
+                .opens(TEXT_PACKAGE, Set.of("dev.javai18n.core"));
+        if (withProvider)
+        {
+            builder.provides(AssociativeResourceBundleProvider.class.getName(),
+                    List.of(ServiceBundles.class.getName()));
+        }
         ModuleLayer parent = getClass().getModule().getLayer();
         Configuration configuration = parent.configuration()
-                .resolve(finder(descriptor), ModuleFinder.of(), Set.of(MODULE));
-        layer = parent.defineModulesWithOneLoader(configuration, getClass().getClassLoader());
-        loader = layer.findLoader(MODULE);
+                .resolve(finder(builder.build()), ModuleFinder.of(), Set.of(MODULE));
+        ModuleLayer layer = parent.defineModulesWithOneLoader(configuration, getClass().getClassLoader());
+        return layer.findLoader(MODULE);
     }
 
     /**
@@ -119,12 +133,12 @@ public class TestModuleServiceProvider
     }
 
     /**
-     * A Localizable class in the module finds its bundles without a callback.
+     * A Localizable class in another module finds its bundles through that module's provider.
      *
      * @throws Exception if the class cannot be created.
      */
     @Test
-    public void testLocalizableWithoutCallback() throws Exception
+    public void testLocalizableInOtherModule() throws Exception
     {
         LocalizationSettings.setFallbackLocaleSource(() -> Locale.ROOT);
         assertEquals("Bonjour", greeter(Locale.FRENCH).getResourceBundle().getString("greeting"));
@@ -183,6 +197,22 @@ public class TestModuleServiceProvider
         assertEquals("first", text().getString("greeting"));
         write(TEXT_PACKAGE, "messagesBundle.json", "{ \"greeting\": \"second\" }");
         assertEquals("second", text().getString("greeting"));
+    }
+
+    /**
+     * Without a provider declared as a service, a Localizable class in the module fails with a message that names
+     * the module, and NamespaceBundleLoader finds no bundle.
+     *
+     * @throws Exception if the class cannot be created.
+     */
+    @Test
+    public void testModuleWithoutProvider() throws Exception
+    {
+        loader = defineModule(false);
+        Localizable greeter = greeter(Locale.ROOT);
+        IllegalStateException thrown = assertThrows(IllegalStateException.class, greeter::getResourceBundle);
+        assertTrue(thrown.getMessage().contains(MODULE), thrown.getMessage());
+        assertThrows(MissingResourceException.class, this::text);
     }
 
     private ResourceBundle text()

@@ -91,7 +91,9 @@ the use of the ResourceBundleProvider service API. This can
 cause rework when changing the deployment model. The framework
 supports use of ResourceBundles in either deployment model, so
 long as the additional module declarations and service
-configuration are provided for module deployment.
+configuration are provided for module deployment. On the module
+path, that is one `provides` declaration per module, and `opens`
+for the packages that contain bundle files.
 
 ## Requirements
 
@@ -116,8 +118,16 @@ configuration are provided for module deployment.
 module my.module
 {
     requires dev.javai18n.core;
+    opens my.module.pkg to dev.javai18n.core;
+    provides dev.javai18n.core.AssociativeResourceBundleProvider with my.module.internal.Bundles;
 }
 ```
+
+On the module path, a module declares a subclass of
+AssociativeResourceBundleProvider as a service, and opens the packages that
+contain bundle files to the library; see
+[Module System Integration](#module-system-integration). On the class path,
+nothing needs to be declared.
 
 ## Quick Start
 
@@ -126,18 +136,6 @@ module my.module
 ```java
 public class MyComponent extends LocalizableImpl
 {
-    static
-    {
-        // Required once per module — registers a callback
-        // so the library can load resource bundles from
-        // this module's context.
-        // The callback argument must specify a module singleton
-        // implementation of the GetResourceBundleCallback
-        // interface.
-        GetResourceBundleRegistrar
-            .registerGetResourceBundleCallback(callback);
-    }
-
     public String getGreeting()
     {
         return getResourceBundle().getString("greeting");
@@ -312,8 +310,9 @@ a multi-level fallback search across linked ResourceBundles.
 a resource hierarchy that mirrors the class hierarchy. When
 `getNestedResourceBundle()` is called, it walks from the
 concrete class up through each superclass that implements
-`Localizable`, loads a `ResourceBundle` for each class (via
-the registered `GetResourceBundleCallback`), and links them
+`Localizable`, loads a `ResourceBundle` for each class (on
+the module path, through the provider of the class's module),
+and links them
 together as nested levels. The most derived class is at the
 top; the base class is at the bottom.
 
@@ -378,77 +377,56 @@ find only java class and .properties bundles. Code you control can use
 `NamespaceBundleLoader` instead, as described under
 [Loading bundles by base name](#loading-bundles-by-base-name).
 
-JPMS applications will use the AssociativeResourceBundleProvider class,
-which extends the JDK's AbstractResourceBundleProvider class. The
-following steps are required in order to make a ResourceBundle
-(say org/example/MyClassBundle.json - a ResourceBundle associated
-with the org.example.MyClass class) available in a JPMS application:
-
-**1.** Declare that the module uses and provides an spi interface for the bundle:
-
-In module-info.java for the JPMS application:
+On the module path, each module that contains `Localizable` classes or
+bundles declares a subclass of AssociativeResourceBundleProvider as a
+service, and opens the packages that contain bundle files to the library:
 
 ```java
-uses org.example.spi.MyClassProvider;
-provides org.example.spi.MyClassProvider with dev.javai18n.core.test.spi.ModuleProviderImpl;
+module org.example
+{
+    requires dev.javai18n.core;
+    opens org.example to dev.javai18n.core;
+    provides dev.javai18n.core.AssociativeResourceBundleProvider with org.example.internal.Bundles;
+}
 ```
 
-**2.** Provide an interface for the provider spi:
-
-In org/example/spi/MyClassProvider.java:
-
 ```java
-import java.util.spi.ResourceBundleProvider;
+package org.example.internal;
 
-/**
- * The service provider interface for the MyClass bundle.
- */
-public interface MyClassProvider extends ResourceBundleProvider {}
-```
-
-**3.** Provide an implementation for the provider spi, extending AssociativeResourceBundleProvider:
-
-In org/example/spi/ModuleProviderImpl.java:
-
-```java
 import dev.javai18n.core.AssociativeResourceBundleProvider;
 
 /**
- * An AssociativeResourceBundleProvider that implements the ResourceBundleProvider interfaces defined in this module.
+ * Loads this module's bundles for the i18n-core library.
  */
-public class ModuleProviderImpl extends AssociativeResourceBundleProvider
-    implements MyClassProvider {}
+public class Bundles extends AssociativeResourceBundleProvider {}
 ```
 
-NOTE: Additional spi implementations in the package can be added to the 'implements' clause,
-rather than creating an implementation for each interface.
+The library then loads the module's bundles through that provider: those of
+each `Localizable` class in the module, such as org/example/MyClassBundle.json
+for org.example.MyClass, and those that `NamespaceBundleLoader` loads for base
+names in the module's packages. A package that contains only bundle files,
+and no classes, works too. For such a package, `javac` warns that the package
+in an `opens` declaration is empty or does not exist, because it sees only
+source files; at run time, the module contains the package.
+
+A `Localizable` subclass in another module needs that module's declaration as
+well, because each class's bundles are loaded from its own module.
+
+The library caches the bundles it loads this way, so
+`ResourceBundle.clearCache()` doesn't remove them.
+`AssociativeResourceBundleProvider.clearCache()` does. By default they stay
+cached until then; the subclass can override `getTimeToLive(String, Locale)`
+to have them read again after a time, as a control's `getTimeToLive` does on
+the class path. A `Localizable` object keeps the bundle it has until its
+locale changes.
 
 The AssociativeResourceBundleProvider and AssociativeResourceBundleControl both make use of the
 AssociativeResourceBundleLocator class to locate and load ResourceBundles.
 
-In a standard JPMS application, ResourceBundle lookups are restricted to the resources
-deployed with the module. Since this framework supports polymorphic resource inheritance
-and classes may extend classes that are defined in a different module, each module must register a
-`GetResourceBundleCallback` so the library can load bundles from the correct module context:
-
-```java
-module my.app
-{
-    requires dev.javai18n.core;
-}
-
-// In a static initializer or module bootstrap:
-GetResourceBundleRegistrar.registerGetResourceBundleCallback(callback);
-```
-Where callback implements the GetResourceBundleCallback interface. Note that only one callback
-object may be defined per module.
-
-Editorial comment: The ResourceBundleProvider spi doesn't strike one as elegant design, given
-                   the deployment steps required to use it...
-
 ### Loading bundles by base name
 
-A `Localizable` finds its bundles in every deployment. A plain
+A `Localizable` finds its bundles both on the class path and on the module
+path. A plain
 `ResourceBundle.getBundle(baseName, locale)` call, made by an application or a
 library for a base name such as `com.example.messages`, has limits that depend
 on how the application runs:
@@ -483,11 +461,10 @@ ResourceBundle bundle = MESSAGES.getBundle(locale);
 On the class path, it loads from the thread's context class loader, or from a
 class loader you pass. It keeps its bundles apart from those of plain calls in
 the same class loader, because the JDK's cache distinguishes class loaders but
-not controls. On the module path, the module that contains the bundles provides
-the base name's provider interface with a subclass of
-AssociativeResourceBundleProvider, as in step 3 above, and exports the
-interface's package, at least to `dev.javai18n.core`. It doesn't need a `uses`
-declaration or a `GetResourceBundleCallback`.
+not controls. On the module path, it loads through the provider that the module
+containing the base name's package declares as a service, as described under
+[Module System Integration](#module-system-integration), even if that package
+contains only bundle files.
 
 An adapter with settings of its own, such as a framework's message source, can
 give a loader its own control and fallback locale:
@@ -499,7 +476,8 @@ NamespaceBundleLoader messages = new NamespaceBundleLoader("com.example.messages
 
 On the class path, the control loads the bundles, so a subclass can give them
 another suffix or a time to live. On the module path no control can be passed,
-so the module's provider decides how they're read. The fallback locale source
+so the module's provider decides how they're read and, when the module declares
+it as a service, how long they're cached. The fallback locale source
 is read at each lookup, and works in both modes.
 
 A library's own plain calls can't be changed. On the class path, they find
@@ -529,12 +507,8 @@ name's provider is declared as above.
 | `AssociativeResourceBundleLocator` | Multi-format bundle locator |
 | `AssociativeResourceBundleControl` | `ResourceBundle.Control` using `AssociativeResourceBundleLocator` |
 | `AssociativeResourceBundleControlProvider` | `ResourceBundleControlProvider` using `AssociativeResourceBundleControl` |
-| `AssociativeResourceBundleProvider` | A `ResourceBundleProvider` implementation for modular environments |
-| `GetResourceBundleCallback` | Interface for cross-module bundle loading |
-| `GetResourceBundleRegistrar` | Registry for module callbacks |
-| `ModuleResourceBundleCallback` | Default `GetResourceBundleCallback` implementation |
+| `AssociativeResourceBundleProvider` | A `ResourceBundleProvider` for the module path; a module declares a subclass as a service to have its bundles loaded |
 | `ResourceStreamLoader` | Helper for loading resources via Modules or ClassLoaders |
-| `NoCallbackRegisteredForModuleException` | An exception generated when no `ResourceBundle.getBundle()` callback has been registered for a module |
 
 ## Building
 

@@ -22,18 +22,11 @@ import java.util.ResourceBundle;
 /**
  * A base implementation of the Localizable interface that uses a LocalizationDelegate for Localizable services.
  *
- * Extending classes will need to ensure that a callback is registered for the implementing module. The suggested
- * implementation is a static block in each direct subclass:
- *
- * static
- * {
- *     MyModuleRegistrar.ensureRegistered();
- * }
- *
- * Where MyModuleRegistrar.ensureRegistered() is a static function that takes care of registering
- * an implementation of the GetResourceBundleCallback interface (a singleton instance in the module) and optionally
- * the package as a valid source of AttributeCollection objects within ResourceBundles. See I18NModuleRegistrar for
- * an example registrar.
+ * <p>On the module path, the module that contains a subclass declares a subclass of
+ * {@link AssociativeResourceBundleProvider} as a service; see {@link LocalizationDelegate}. A subclass whose bundles
+ * hold {@link AttributeCollection} objects registers their package with
+ * {@link AttributeCollectionResourceBundle#registerAttributeCollectionPackage(String)} before its bundles are first
+ * loaded, for example in a static block; see I18NModuleRegistrar for an example.</p>
  */
 public class LocalizableImpl implements Localizable
 {

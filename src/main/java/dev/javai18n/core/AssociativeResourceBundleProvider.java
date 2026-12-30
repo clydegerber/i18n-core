@@ -41,6 +41,21 @@ import static dev.javai18n.core.LocalizableLogger.I18N_LOGGER;
  * module calls {@link ResourceBundle#getBundle(String, Locale)}, for example a framework such as Spring, provided
  * that the module opens the packages that contain them. An instance of this class itself, rather than a subclass,
  * reads bundles from the module of the code that calls {@link #getBundle}.</p>
+ *
+ * <p>On the module path, a module declares a subclass as a service of this type:</p>
+ * <pre>{@code
+ * provides dev.javai18n.core.AssociativeResourceBundleProvider with com.example.internal.Bundles;
+ * }</pre>
+ * <p>This library then loads the bundles of the module's {@code Localizable} classes through it, and those of
+ * {@link NamespaceBundleLoader} for base names in the module's packages, including packages that contain only
+ * bundle files. It caches them itself, so {@link ResourceBundle#clearCache()} doesn't remove them;
+ * {@link #clearCache()} does, and {@link #getTimeToLive(String, Locale)} can make them expire.</p>
+ *
+ * <p>For a plain {@link ResourceBundle#getBundle(String, Locale)} call, which doesn't go through this library, to
+ * find JSON and XML bundles on the module path, the subclass can also implement the
+ * {@link java.util.spi.ResourceBundleProvider} interface that the JDK derives from the base name, which the module
+ * declares with {@code provides}. The call finds the bundles when it is made from a module that declares
+ * {@code uses} for the interface, or from an automatic module.</p>
  */
 public class AssociativeResourceBundleProvider extends AbstractResourceBundleProvider
 {
@@ -108,7 +123,7 @@ public class AssociativeResourceBundleProvider extends AbstractResourceBundlePro
 
     /**
      * Return the module of the code that called {@link #getBundle}: the first class on the stack that is not in a
-     * JDK module or in this library's module, other than {@link ModuleResourceBundleCallback}.
+     * JDK module or in this library's module.
      *
      * @return The caller's module.
      * @throws IllegalStateException if no such class is on the stack.
@@ -123,8 +138,7 @@ public class AssociativeResourceBundleProvider extends AbstractResourceBundlePro
                  if (null == moduleName) return true;
                  return !moduleName.startsWith("java.") &&
                         !moduleName.startsWith("jdk.") &&
-                        !(moduleName.equals("dev.javai18n.core") &&
-                          !c.equals(ModuleResourceBundleCallback.class));
+                        !moduleName.equals("dev.javai18n.core");
              })
              .findFirst()
              .orElseThrow(() -> new IllegalStateException("Unable to identify caller module"))
@@ -164,10 +178,9 @@ public class AssociativeResourceBundleProvider extends AbstractResourceBundlePro
      * it again, as {@link ResourceBundle.Control#getTimeToLive(String, Locale)} does on the class path.
      *
      * <p>It applies on the module path when a module declares this provider as a service, with
-     * {@code provides dev.javai18n.core.AssociativeResourceBundleProvider with ...}, and registers no
-     * {@link GetResourceBundleCallback}, so that this library loads and caches the module's bundles. It doesn't apply
-     * to bundles the JDK loads through a callback or a per-base-name provider interface, because the JDK caches those
-     * without expiring them. Override it to have changed bundle files read again; a {@code Localizable} object gets
+     * {@code provides dev.javai18n.core.AssociativeResourceBundleProvider with ...}, so that this library loads and
+     * caches the module's bundles. It doesn't apply to bundles that a plain {@link ResourceBundle#getBundle} call
+     * loads through a per-base-name provider interface, because the JDK caches those without expiring them. Override it to have changed bundle files read again; a {@code Localizable} object gets
      * the new bundle when its locale next changes.</p>
      *
      * @param baseName The base name of the bundle.
@@ -186,8 +199,7 @@ public class AssociativeResourceBundleProvider extends AbstractResourceBundlePro
      * this type, so that they are read again when next needed.
      *
      * <p>On the module path, a module that declares {@code provides dev.javai18n.core.AssociativeResourceBundleProvider
-     * with ...}, and registers no {@link GetResourceBundleCallback}, has its bundles loaded and cached by this
-     * library rather than by {@link ResourceBundle#getBundle}, so {@link ResourceBundle#clearCache()} does not remove
+     * with ...} has its bundles loaded and cached by this library rather than by {@link ResourceBundle#getBundle}, so {@link ResourceBundle#clearCache()} does not remove
      * them. This method does. It does not affect the JDK's cache. A {@code Localizable} object keeps the bundle it
      * already has until its locale changes.</p>
      */
