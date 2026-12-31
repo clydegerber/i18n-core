@@ -371,9 +371,9 @@ class loaders of their own.
 
 It also distinguishes two ways of looking up a bundle:
 
-- **Through the library**: a `Localizable` object's `getResourceBundle()`, or
-  `NamespaceBundleLoader`'s `getBundle()`. The library finds the bundles, in
-  any of its formats, and falls back as `LocalizationSettings` says.
+- **Through the library**: a `Localizable` object's `getResourceBundle()`.
+  The library finds the bundles, in any of its formats, and falls back as
+  `LocalizationSettings` says.
 - **With a plain call**: a call to `ResourceBundle.getBundle(baseName, locale)`
   that doesn't go through the library, whether your own code makes it or a
   framework or another library does, as Spring's `ResourceBundleMessageSource`
@@ -397,18 +397,16 @@ the system class loader, so this applies only when the library is on the
 application class path: a plain `java -cp` launch, a flat (shaded) jar, or
 Spring Boot's extracted layout. It doesn't apply in a Spring Boot executable
 jar or a web application's `WEB-INF/lib`. There, plain calls find only Java
-class and properties bundles. Code you control can use `NamespaceBundleLoader`
-instead, as described under
-[Loading bundles by base name](#loading-bundles-by-base-name).
+class and properties bundles.
 
 #### On the module path
 
 On the module path, bundles are found through the JDK's own convention, which
 its [`ResourceBundleProvider`](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/spi/ResourceBundleProvider.html)
-documentation describes. For each `Localizable` class, and each base name that
-`NamespaceBundleLoader` loads, the module that contains the bundles defines a
-provider interface whose name the JDK derives from the class or base name: for
-`org.example.MyClass`, the interface `org.example.spi.MyClassProvider`. One
+documentation describes. For each `Localizable` class, the module that
+contains the bundles defines a provider interface whose name the JDK derives
+from the class name: for `org.example.MyClass`, the interface
+`org.example.spi.MyClassProvider`. One
 subclass of AssociativeResourceBundleProvider can implement all of a module's
 interfaces:
 
@@ -478,7 +476,7 @@ until its locale changes.
 Code on the class path while the library is on the module path declares
 nothing: the library loads its bundles from its class loader with
 AssociativeResourceBundleControl, as on the class path, and caches them for as
-long as the class, or the `NamespaceBundleLoader`, that they belong to.
+long as the class that they belong to.
 
 #### Language packs
 
@@ -527,9 +525,29 @@ AssociativeResourceBundleLocator class to locate and load ResourceBundles.
 
 ### Loading bundles by base name
 
-A `Localizable` finds its bundles both on the class path and on the module
-path. A plain call for a base name such as `com.example.messages` has limits
-that depend on how the application runs:
+`NamespaceBundleLoader` is the base for extending this library to server
+frameworks. A framework looks text up through an API of its own, such as a
+message source, an i18n provider or a validation message interpolator, by a
+base name and a key rather than by class. An adapter that implements that API
+can load the bundles with `NamespaceBundleLoader`, which finds them the way a
+`Localizable` finds its own: in any of the library's formats, in any class
+loader, on the class path and on the module path, falling back as
+`LocalizationSettings` says. Nothing else in the library uses it.
+
+Once a framework's API is backed by an adapter, the lookups made through it,
+such as the messages on a page and validation messages, can come from JSON and
+XML bundles with no change to the code that makes them, and existing properties
+files keep working beside the new formats. The application can also, if it
+chooses, give its own classes bundles that follow the class hierarchy, by
+making them `Localizable`: extending `LocalizableImpl`, or implementing
+`Localizable` with a `LocalizationDelegate`. The two work side by side and
+independently: a `Localizable` looks its bundles up by class name and walks the
+class hierarchy, an adapter looks them up by base name with only the locale
+fallback, and they're cached apart. Both fall back as `LocalizationSettings`
+says, so they agree on the fallback locale.
+
+A plain call for a base name such as `com.example.messages`, one that doesn't
+go through an adapter, has limits that depend on how the application runs:
 
 - **On the class path**, it finds JSON and XML bundles only when this library
   is on the application class path, where the JDK finds
@@ -543,28 +561,37 @@ that depend on how the application runs:
   calling module may use it. That needs a base name with a package.
 - **In both**, a locale without a bundle falls back to the JVM's default locale.
 
-`NamespaceBundleLoader` loads a base name's bundles the way a `Localizable`
-loads its own, in either mode and in any class loader, falling back as
-`LocalizationSettings` says:
+An instance holds the class loader it last loaded from, so keep it no longer
+than that class loader: in a static field of a class that the same class
+loader loads, or in an object the application creates, such as a framework's
+bean. Kept in a static field of a class that a shared or parent class loader
+loads, it would keep a web application's class loader from being collected
+after the application is undeployed or reloaded.
 
 ```java
-private static final NamespaceBundleLoader MESSAGES = new NamespaceBundleLoader("com.example.messages");
+public final class Messages
+{
+    private static final NamespaceBundleLoader MESSAGES = new NamespaceBundleLoader("com.example.messages");
 
-ResourceBundle bundle = MESSAGES.getBundle(locale);
+    public static String get(String key, Locale locale)
+    {
+        return MESSAGES.getBundle(locale, Messages.class.getClassLoader()).getString(key);
+    }
+}
 ```
 
-On the class path, it loads from the thread's context class loader, or from a
-class loader you pass. It keeps its bundles apart from those of plain calls in
-the same class loader, because the JDK's cache distinguishes class loaders but
-not controls. On the module path, it loads through the provider interface for
-the base name, as described under
+Without a class loader, `getBundle(locale)` uses the thread's context class
+loader. On the class path, it keeps its bundles apart from those of plain calls
+in the same class loader, because the JDK's cache distinguishes class loaders
+but not controls. On the module path, it loads through the provider interface
+for the base name, as described under
 [Module System Integration](#on-the-module-path), even if the base name's
 package contains only bundle files. If no named module defines that interface,
 as when the bundles are on the class path, it loads them from the class loader,
 as on the class path.
 
-An adapter with settings of its own, such as a framework's message source, can
-give a loader its own control and fallback locale:
+An adapter with settings of its own can give a loader its own control and
+fallback locale:
 
 ```java
 NamespaceBundleLoader messages = new NamespaceBundleLoader("com.example.messages",
@@ -591,7 +618,7 @@ the module path, they do if the library is an automatic module, or declares
 | `LocalizableImpl` | Base class implementing `Localizable` |
 | `LocalizableLogger` | A `System.Logger` that is `Localizable` |
 | `LocalizationDelegate` | Delegation helper for bundles and polymorphic inheritance support |
-| `NamespaceBundleLoader` | Loads the bundles for a base name in any class loader and on the module path |
+| `NamespaceBundleLoader` | Base for adapters that extend the library to server frameworks; loads the bundles for a base name |
 | `Resourceful` | Interface for objects with a `Resource` |
 | `Resource` | Encapsulates source and key for lookup |
 | `ResourcefulDelegate` | Delegation helper for Resourceful behavior |

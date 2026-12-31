@@ -21,13 +21,26 @@ import java.util.ResourceBundle;
 import java.util.function.Supplier;
 
 /**
- * Loads the bundles that share a base name, such as {@code com.example.messages}, the way a {@link Localizable}
- * loads its own: in any of this library's formats, from any class loader, and falling back as
- * {@link LocalizationSettings} says rather than to the JVM's default locale.
+ * Looks up bundles by base name, such as {@code com.example.messages}, rather than by class as a {@link Localizable}
+ * object does. It is the base for extending this library to server frameworks. A framework looks text up through
+ * an API of its own, such as a message source, an i18n provider or a validation message interpolator, by a base
+ * name and a key, and an adapter that implements that API can load the bundles with this class. Nothing else in
+ * this library uses it: {@link Localizable} objects load their bundles without it, and they don't depend on any of
+ * its state or behaviour.
  *
- * <p>On the class path, a plain call to {@code ResourceBundle.getBundle(baseName, locale)}, one that doesn't go
- * through this library, finds JSON and XML bundles only when the library is on the application class path. This
- * class finds them in a Spring Boot executable jar, a web application or an application server too.</p>
+ * <p>It is designed to:</p>
+ * <ul>
+ * <li>find bundles in any of this library's formats, a Java class, a JSON file, an XML file or a properties file,
+ * so that a translation can be in a different format from its base bundle;</li>
+ * <li>work in every deployment. On the class path, a plain call to {@code ResourceBundle.getBundle(baseName,
+ * locale)}, one that doesn't go through this library, finds JSON and XML bundles only when the library is on the
+ * application class path; this class finds them in a Spring Boot executable jar, a web application or an
+ * application server too, and on the module path;</li>
+ * <li>fall back as {@link LocalizationSettings} says, as a {@link Localizable} object does, rather than to the
+ * JVM's default locale;</li>
+ * <li>keep its bundles apart from those of plain calls for the same base name, so that neither affects the
+ * other.</li>
+ * </ul>
  *
  * <p>For the base name {@code com.example.messages}, a bundle is looked up as
  * {@code com/example/messagesBundle}, then as {@code com/example/messages}, as a Java class, a JSON file, an XML
@@ -41,16 +54,40 @@ import java.util.function.Supplier;
  * the module that defines the provider interface the JDK derives from the base name, such as
  * {@code com.example.spi.messagesProvider} for {@code com.example.messages}. That module declares {@code uses} for
  * the interface and exports its package to {@code dev.javai18n.core}, as {@link AssociativeResourceBundleProvider}
- * describes, and the same declarations serve a plain call from that module. The JDK caches the bundles. If the given class loader
- * can't load the interface, or a class in an unnamed module defines it, the bundles are loaded from the class loader
- * with the control, as on the class path.</p>
+ * describes, and the same declarations serve a plain call from that module. The JDK caches the bundles. If the given
+ * class loader can't load the interface, or a class in an unnamed module defines it, the bundles are loaded from the
+ * class loader with the control, as on the class path.</p>
  *
  * <p>An adapter that has settings of its own, such as a framework's message source, can give an instance its own
  * control and fallback locale with {@link #NamespaceBundleLoader(String, AssociativeResourceBundleControl, Supplier)}.
  * </p>
  *
  * <p>An instance is thread-safe. It holds the class loader it last loaded from, so keep it no longer than that
- * class loader, for example in a static field of a class that the same class loader loads.</p>
+ * class loader. Keep it in a static field of a class that the same class loader loads, or in an object that the
+ * application creates, such as a framework's bean. Don't keep it in a static field of a class that a shared or
+ * parent class loader loads: when an application server undeploys a web application, or a framework reloads an
+ * application in development, the instance would keep the old class loader and all of its classes from being
+ * collected.</p>
+ *
+ * <pre>{@code
+ * public final class Messages
+ * {
+ *     // Loaded by the application's class loader, so this field lasts no longer than that class loader.
+ *     private static final NamespaceBundleLoader MESSAGES = new NamespaceBundleLoader("com.example.messages");
+ *
+ *     private Messages()
+ *     {
+ *     }
+ *
+ *     public static String get(String key, Locale locale)
+ *     {
+ *         return MESSAGES.getBundle(locale, Messages.class.getClassLoader()).getString(key);
+ *     }
+ * }
+ * }</pre>
+ *
+ * <p>Passing the class's own class loader, rather than relying on the thread's context class loader, ties the
+ * instance to that one class loader.</p>
  */
 public class NamespaceBundleLoader
 {

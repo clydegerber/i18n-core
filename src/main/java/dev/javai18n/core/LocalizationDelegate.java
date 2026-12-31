@@ -244,7 +244,8 @@ public class LocalizationDelegate implements Serializable
     }
 
     /**
-     * Load the bundle for a class in the given locale, without falling back to another locale on the module path.
+     * Load the bundle for a class in the given locale. The bundle may be for another locale, such as the JVM's
+     * default locale, which {@link BundleFallback} allows for.
      *
      * @param clazz The class whose bundle is loaded.
      * @param locale The locale.

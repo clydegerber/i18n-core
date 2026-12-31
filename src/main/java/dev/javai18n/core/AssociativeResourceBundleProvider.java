@@ -55,13 +55,12 @@ import static dev.javai18n.core.LocalizableLogger.I18N_LOGGER;
  * uses com.example.spi.InvoiceProvider;
  * provides com.example.spi.InvoiceProvider with com.example.internal.Bundles;
  * }</pre>
- * <p>These declarations serve lookups through this library, by a {@code Localizable} object or a
- * {@link NamespaceBundleLoader}, which call {@link ResourceBundle#getBundle(String, Locale, Module)} on the module's
- * behalf, and plain calls, ones to {@code ResourceBundle.getBundle} that don't go through this library, from the
- * module itself. A plain call from another module, such as a framework's, finds the bundles if that module declares
- * {@code uses} for the interface or is an automatic module. If the module exports the {@code spi} package to every
- * module, another module can provide translations too; see
- * {@link #AssociativeResourceBundleProvider(String, String)}.</p>
+ * <p>These declarations serve lookups through this library, which call
+ * {@link ResourceBundle#getBundle(String, Locale, Module)} on the module's behalf, and plain calls, ones to
+ * {@code ResourceBundle.getBundle} that don't go through this library, from the module itself. A plain call from
+ * another module, such as a framework's, finds the bundles if that module declares {@code uses} for the interface
+ * or is an automatic module. If the module exports the {@code spi} package to every module, another module can
+ * provide translations too; see {@link #AssociativeResourceBundleProvider(String, String)}.</p>
  *
  * <p>The JDK caches the bundles. {@link ResourceBundle#clearCache(ClassLoader)} with the module's class loader
  * removes them.</p>

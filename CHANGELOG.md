@@ -28,8 +28,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   its `LocaleEventListener`s must be serializable too; a listener that is not
   makes serialization fail rather than being dropped. The bundle is not
   serialized and is loaded again when first needed.
-- `NamespaceBundleLoader`, which loads the bundles that share a base name, such
-  as `com.example.messages`, the way a `Localizable` loads its own: in any of
+- `NamespaceBundleLoader`, the base for extending the library to server
+  frameworks, which loads the bundles that share a base name, such as
+  `com.example.messages`, the way a `Localizable` loads its own: in any of
   the library's formats, from any class loader, and falling back as
   `LocalizationSettings` says. A plain `ResourceBundle.getBundle` call finds
   JSON and XML bundles only on the class path, and only when the library is on

@@ -15,7 +15,6 @@
  */
 package dev.javai18n.core;
 
-import java.io.IOException;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
@@ -28,15 +27,15 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Loads bundles from a class loader with a control, for code in an unnamed module, on the class path, while this
- * library is in a named module, on the module path. A named module can't pass a control to ResourceBundle.getBundle,
- * but it can call the control's methods itself, so these bundles are found and read as on the class path.
+ * Loads bundles from a class loader with a control, for code in an unnamed module running on the class path while
+ * this library is in a named module, running on the module path. A named module can't pass a control to
+ * ResourceBundle.getBundle(), but it can call the control's methods itself, so these bundles are found and read as
+ * on the class path.
  *
  * <p>For each candidate locale, from the most specific to the root locale, the bundle for exactly that locale is
- * read, and the bundles found are chained from the root locale up, as ResourceBundle.getBundle chains them. They are
+ * read, and the bundles found are chained from the root locale up, as ResourceBundle.getBundle() chains them. They are
  * cached for the time the control's {@link ResourceBundle.Control#getTimeToLive(String, Locale)} gives, in a cache
- * of this instance's own, so they last as long as the class or {@link NamespaceBundleLoader} that the instance
- * belongs to.</p>
+ * of this instance's own, so they last as long as the class or object that the instance belongs to.</p>
  */
 final class ControlProvider
 {
@@ -146,9 +145,10 @@ final class ControlProvider
                 ResourceBundle bundle = control.newBundle(baseName, locale, format, loader, false);
                 if (null != bundle) return bundle;
             }
-            catch (IllegalAccessException | InstantiationException | IOException | ClassCastException e)
+            catch (LinkageError | Exception e)
             {
-                // As ResourceBundle.getBundle does, try the next format.
+                // As ResourceBundle.getBundle does, try the next format. A class whose name differs from the base
+                // name only in case gives a NoClassDefFoundError on a file system that ignores case.
             }
         }
         return null;

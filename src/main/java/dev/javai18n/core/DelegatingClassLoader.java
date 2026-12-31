@@ -17,7 +17,7 @@ package dev.javai18n.core;
 
 /**
  * A class loader that delegates every request to its parent. The JDK caches bundles by base name, locale and class
- * loader, but not by Control, so loading bundles through one of these gives a {@link NamespaceBundleLoader} its own
+ * loader, but not by Control, so loading bundles through one of these gives the code that created it its own
  * entries in that cache, apart from those of plain ResourceBundle.getBundle calls in the same class loader.
  */
 final class DelegatingClassLoader extends ClassLoader
