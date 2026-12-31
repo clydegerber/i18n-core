@@ -21,8 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Consolidates module-level registrations for the i18n module.
  * Ensures that this module's {@link dev.javai18n.core.AttributeCollection} package is registered
- * exactly once, regardless of which class triggers the initialization first. On the module path, this
- * module's bundles are loaded through the {@link AssociativeResourceBundleProvider} it declares as a service.
+ * exactly once, regardless of which class triggers the initialization first.
  */
 public final class I18NModuleRegistrar
 {

@@ -65,17 +65,26 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * {@link LocalizationSettings#setFallbackLocaleSource}.</p>
  *
  * <h2>The module path</h2>
- * <p>On the module path, each class's bundles are loaded through the module that contains the class. A module that
- * contains {@code Localizable} classes declares a subclass of {@link AssociativeResourceBundleProvider} as a
- * service, and opens the packages that contain bundle files to this library so that it can read them. A subclass in
- * another module needs that module's declaration as well.</p>
+ * <p>On the module path, each class's bundles are loaded by {@link ResourceBundle#getBundle(String, Locale, Module)}
+ * on behalf of the module that contains the class, so the JDK finds them through the
+ * {@link java.util.spi.ResourceBundleProvider} interface it derives from the class name, as its
+ * {@code ResourceBundleProvider} documentation describes. For the class {@code com.example.Invoice}, the module
+ * defines the interface {@code com.example.spi.InvoiceProvider}, implements it with a subclass of
+ * {@link AssociativeResourceBundleProvider}, and declares:</p>
  * <pre>{@code
+ * exports com.example.spi to dev.javai18n.core;
  * opens com.example to dev.javai18n.core;
- * provides dev.javai18n.core.AssociativeResourceBundleProvider with com.example.internal.Bundles;
+ * uses com.example.spi.InvoiceProvider;
+ * provides com.example.spi.InvoiceProvider with com.example.internal.Bundles;
  * }</pre>
- * <p>This library then loads and caches the module's bundles itself; see
- * {@link AssociativeResourceBundleProvider#clearCache()} and
- * {@link AssociativeResourceBundleProvider#getTimeToLive(String, Locale)}.</p>
+ * <p>The {@code opens} declaration lets the provider's superclass read the bundle files; the {@code exports} and
+ * {@code uses} declarations are what the JDK requires before it uses the providers for a call that this library
+ * makes. A class without the interface has no bundle of its own, as a class on the class path has none without
+ * bundle files. A missing {@code exports} or {@code uses} declaration is logged as a warning.</p>
+ *
+ * <p>The JDK caches the bundles. {@link ResourceBundle#clearCache(ClassLoader)} with the module's class loader
+ * removes them; {@link ResourceBundle#clearCache()} called by the application doesn't, because the JDK keeps them
+ * under this library's module, which made the call.</p>
  *
  *
  * <p>On the class path, callbacks are not used and applications need not register one. Each class's bundle is
@@ -134,8 +143,6 @@ public class LocalizationDelegate implements Serializable
      * Set the current Locale for ResourceBundles provided by the object.
      *
      * @param locale The intended Locale for ResourceBundles provided by the object.
-     * @throws IllegalStateException on the module path, if the module declares no
-     *         AssociativeResourceBundleProvider as a service.
      */
     public void setBundleLocale(Locale locale)
     {
@@ -169,8 +176,6 @@ public class LocalizationDelegate implements Serializable
      * Returns the ResourceBundle for the object according to its locale.
      *
      * @return The ResourceBundle for the object according to its locale.
-     * @throws IllegalStateException on the module path, if the module declares no
-     *         AssociativeResourceBundleProvider as a service.
      */
     public ResourceBundle getResourceBundle()
     {
@@ -190,11 +195,8 @@ public class LocalizationDelegate implements Serializable
     }
 
     /**
-     * Get a NestedResourceBundle for the localizedObject and its current locale. On the module path, each module
-     * that contains a class in the hierarchy declares a subclass of AssociativeResourceBundleProvider as a service.
+     * Get a NestedResourceBundle for the localizedObject and its current locale.
      * @return A NestedResourceBundle associated with this object's class and locale.
-     * @throws IllegalStateException on the module path, if the module declares no
-     *         AssociativeResourceBundleProvider as a service.
      */
     protected NestedResourceBundle getNestedResourceBundle()
     {
@@ -234,8 +236,6 @@ public class LocalizationDelegate implements Serializable
      * @return The bundle.
      * @throws MissingResourceException if the class has no bundle for this object's locale, the fallback locale or
      *         the base bundle.
-     * @throws IllegalStateException on the module path, if the class's module declares no
-     *         AssociativeResourceBundleProvider as a service.
      */
     private ResourceBundle loadBundle(Class<?> clazz)
     {
@@ -261,20 +261,17 @@ public class LocalizationDelegate implements Serializable
         Module module = clazz.getModule();
         if (module.isNamed())
         {
-            // PROTOTYPE: the JDK loads the bundle on behalf of the class's module, through the provider interface
-            // that module declares with uses and provides, and caches it.
-            JdkProviders.prepare(clazz.getName(), clazz.getClassLoader());
+            // The JDK loads the bundle on behalf of the class's module, through the providers of the interface it
+            // derives from the class name, and caches it.
+            JdkProviders.prepare(clazz);
             return ResourceBundle.getBundle(clazz.getName(), locale, module);
         }
         // A class on the class path while this library is on the module path.
-        AssociativeResourceBundleProvider provider = ModuleBundleLookup.providerFor(clazz);
-        return ModuleBundleLookup.getBundle(provider, clazz.getName(), locale);
+        return ControlProvider.forClass(clazz).getBundle(clazz.getName(), locale);
     }
 
     /**
      * Updates the ResourceBundle for the object based on its current locale.
-     * @throws IllegalStateException on the module path, if the module declares no
-     *         AssociativeResourceBundleProvider as a service.
      */
     public void updateResourceBundle()
     {

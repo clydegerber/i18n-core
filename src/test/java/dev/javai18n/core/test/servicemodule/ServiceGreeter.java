@@ -19,7 +19,7 @@ import java.util.Locale;
 import dev.javai18n.core.LocalizableImpl;
 
 /**
- * A Localizable class in TestModuleServiceProvider's module, so that its bundles are loaded through that module's
+ * A Localizable class in TestProvidersInModuleLayer's module, so that its bundles are loaded through that module's
  * provider. The test copies this class into that module.
  */
 public class ServiceGreeter extends LocalizableImpl

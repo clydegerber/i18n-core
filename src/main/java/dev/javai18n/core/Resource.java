@@ -53,8 +53,6 @@ public class Resource
      *
      * @return The localized Object associated with the Resource's key from
      *         the ResourceBundle provided by source.
-     * @throws IllegalStateException on the module path, if the module declares no
-     *         AssociativeResourceBundleProvider as a service.
      */
     public final Object getObject()
     {
@@ -66,8 +64,6 @@ public class Resource
      *
      * @return The localized String associated with the Resource's key from
      *         the ResourceBundle provided by source.
-     * @throws IllegalStateException on the module path, if the module declares no
-     *         AssociativeResourceBundleProvider as a service.
      */
     public final String getString()
     {
@@ -79,8 +75,6 @@ public class Resource
      *
      * @return The localized String array associated with the Resource's key
      *         from the ResourceBundle provided by source.
-     * @throws IllegalStateException on the module path, if the module declares no
-     *         AssociativeResourceBundleProvider as a service.
      */
     public final String[] getStringArray()
     {

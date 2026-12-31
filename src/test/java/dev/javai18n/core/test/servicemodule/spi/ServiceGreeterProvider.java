@@ -18,7 +18,7 @@ package dev.javai18n.core.test.servicemodule.spi;
 import java.util.spi.ResourceBundleProvider;
 
 /**
- * The provider interface for ServiceGreeter's bundles, in TestModuleServiceProvider's module.
+ * The provider interface for ServiceGreeter's bundles, in TestProvidersInModuleLayer's module.
  */
 public interface ServiceGreeterProvider extends ResourceBundleProvider
 {

@@ -133,8 +133,6 @@ public class LocalizableLogger implements Localizable, System.Logger
      * Set the current Locale for ResourceBundles provided by the object.
      *
      * @param locale The intended Locale for ResourceBundles provided by the object.
-     * @throws IllegalStateException on the module path, if the module declares no
-     *         AssociativeResourceBundleProvider as a service.
      */
     @Override
     public void setBundleLocale(Locale locale)
@@ -161,8 +159,6 @@ public class LocalizableLogger implements Localizable, System.Logger
      * Returns the ResourceBundle for the object according to its locale.
      *
      * @return The ResourceBundle for the object according to its locale.
-     * @throws IllegalStateException on the module path, if the module declares no
-     *         AssociativeResourceBundleProvider as a service.
      */
     @Override
     public ResourceBundle getResourceBundle()

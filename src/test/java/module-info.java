@@ -23,7 +23,7 @@ module dev.javai18n.core.test
     requires java.base;
     requires java.logging;
     exports dev.javai18n.core.test;
-    // Exported so that the JDK can use this module's providers when another module calls getBundle.
+    // Exported so that the JDK uses this module's providers when this library, or another module, calls getBundle.
     exports dev.javai18n.core.test.spi;
     opens dev.javai18n.core.test;
     opens dev.javai18n.core.test.pack;

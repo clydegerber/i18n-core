@@ -241,7 +241,7 @@ public class NestedResourceBundle extends ResourceBundle
             {
                 I18N_LOGGER.log(System.Logger.Level.DEBUG, "delegate.bundle.name.log.line", delegate.getBaseBundleName());
                 I18N_LOGGER.log(System.Logger.Level.DEBUG, "delegate.type.name.log.line",
-                        ModuleBundleLookup.bundleClass(delegate).getName());
+                        ControlProvider.bundleClass(delegate).getName());
             }
             rb = rb.getSuperBundle();
         }

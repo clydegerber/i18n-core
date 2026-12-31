@@ -20,7 +20,7 @@ import dev.javai18n.core.test.servicemodule.spi.ServiceGreeterProvider;
 import dev.javai18n.core.test.servicetext.spi.messagesProvider;
 
 /**
- * The provider of TestModuleServiceProvider's module, which implements the module's provider interfaces. The test
+ * The provider of TestProvidersInModuleLayer's module, which implements the module's provider interfaces. The test
  * copies this class into that module, which is defined at run time in a new module layer.
  */
 public class ServiceBundles extends AssociativeResourceBundleProvider

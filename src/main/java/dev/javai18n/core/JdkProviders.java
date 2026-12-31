@@ -15,41 +15,88 @@
  */
 package dev.javai18n.core;
 
+import static dev.javai18n.core.LocalizableLogger.I18N_LOGGER;
+
 /**
- * PROTOTYPE: lets this library call {@code ResourceBundle.getBundle(baseName, locale, module)} on behalf of another
- * module. The JDK then uses that module's providers for the base name only if this library's module can access the
- * provider interface the JDK derives from the base name, {@code <package>.spi.<SimpleName>Provider}, and declares
- * {@code uses} for it. The module that defines the interface exports its package, at least to
- * {@code dev.javai18n.core}; this class adds the {@code uses} declaration at run time.
+ * Prepares this library, on the module path, to load bundles with
+ * {@code ResourceBundle.getBundle(baseName, locale, module)} on behalf of the module that contains them.
+ *
+ * <p>For a base name such as {@code com.example.Invoice}, the JDK looks for providers of the interface
+ * {@code com.example.spi.InvoiceProvider}, which extends {@link java.util.spi.ResourceBundleProvider}. It uses them
+ * for a call on behalf of a module only if the module that defines the interface exports its package to this
+ * library, the module declares {@code uses} for the interface, and this library does too. This class adds that last
+ * declaration at run time, since this library can't know the interfaces in advance, and logs a warning when one of
+ * the other two is missing, since the JDK then reports only that the bundle can't be found.</p>
  */
 final class JdkProviders
 {
+    /**
+     * Whether each class in a named module has been prepared, so that its warnings are logged once.
+     */
+    private static final ClassValue<Boolean> PREPARED = new ClassValue<>()
+    {
+        @Override
+        protected Boolean computeValue(Class<?> clazz)
+        {
+            prepare(clazz.getName(), clazz.getClassLoader());
+            return Boolean.TRUE;
+        }
+    };
+
     private JdkProviders()
     {
     }
 
     /**
-     * Let this library's module use the provider interface for a base name, if the given module's class loader can
-     * load it.
+     * Prepare this library to load the bundles of a class in a named module, the first time it is called for the
+     * class.
+     *
+     * @param clazz The class.
+     */
+    static void prepare(Class<?> clazz)
+    {
+        PREPARED.get(clazz);
+    }
+
+    /**
+     * Prepare this library to load the bundles for a base name through the provider interface the JDK derives from
+     * it, if the given class loader can load that interface.
      *
      * @param baseName The base name.
      * @param loader The class loader that can load the provider interface.
-     * @return The module that defines the provider interface, or null if there is none.
+     * @return The named module that defines the provider interface, or null if there is none.
      */
     static Module prepare(String baseName, ClassLoader loader)
     {
         int lastDot = baseName.lastIndexOf('.');
         if (0 >= lastDot || null == loader) return null;
-        String providerName = baseName.substring(0, lastDot) + ".spi." + baseName.substring(lastDot + 1) + "Provider";
+        String packageName = baseName.substring(0, lastDot) + ".spi";
+        Class<?> service;
         try
         {
-            Class<?> service = Class.forName(providerName, false, loader);
-            JdkProviders.class.getModule().addUses(service);
-            return service.getModule().isNamed() ? service.getModule() : null;
+            service = Class.forName(packageName + "." + baseName.substring(lastDot + 1) + "Provider", false, loader);
         }
-        catch (ClassNotFoundException ex)
+        catch (ClassNotFoundException | LinkageError ex)
         {
             return null;
         }
+        Module module = service.getModule();
+        if (!module.isNamed()) return null;
+        Module library = JdkProviders.class.getModule();
+        library.addUses(service);
+        if (null != I18N_LOGGER) // Defer logging until initialization is complete
+        {
+            if (!module.isExported(packageName, library))
+            {
+                I18N_LOGGER.log(System.Logger.Level.WARNING, "provider.interface.not.exported", module.getName(),
+                        packageName, service.getName());
+            }
+            if (!module.canUse(service))
+            {
+                I18N_LOGGER.log(System.Logger.Level.WARNING, "provider.interface.not.used", module.getName(),
+                        service.getName());
+            }
+        }
+        return module;
     }
 }

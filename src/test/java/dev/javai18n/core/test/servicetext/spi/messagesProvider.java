@@ -19,7 +19,7 @@ import java.util.spi.ResourceBundleProvider;
 
 /**
  * The provider interface for the bundles named dev.javai18n.core.test.servicetext.messages, in
- * TestModuleServiceProvider's module.
+ * TestProvidersInModuleLayer's module.
  */
 public interface messagesProvider extends ResourceBundleProvider
 {

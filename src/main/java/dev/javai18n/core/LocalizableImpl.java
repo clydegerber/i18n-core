@@ -22,8 +22,8 @@ import java.util.ResourceBundle;
 /**
  * A base implementation of the Localizable interface that uses a LocalizationDelegate for Localizable services.
  *
- * <p>On the module path, the module that contains a subclass declares a subclass of
- * {@link AssociativeResourceBundleProvider} as a service; see {@link LocalizationDelegate}. A subclass whose bundles
+ * <p>On the module path, the module that contains a subclass provides its bundles through the JDK's provider
+ * interface for the subclass's name; see {@link LocalizationDelegate}. A subclass whose bundles
  * hold {@link AttributeCollection} objects registers their package with
  * {@link AttributeCollectionResourceBundle#registerAttributeCollectionPackage(String)} before its bundles are first
  * loaded, for example in a static block; see I18NModuleRegistrar for an example.</p>

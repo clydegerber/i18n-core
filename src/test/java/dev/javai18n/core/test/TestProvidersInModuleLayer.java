@@ -27,7 +27,11 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.MissingResourceException;
 import java.util.Optional;
@@ -40,6 +44,7 @@ import dev.javai18n.core.NamespaceBundleLoader;
 import dev.javai18n.core.test.servicemodule.ServiceBundles;
 import dev.javai18n.core.test.servicemodule.ServiceGreeter;
 import dev.javai18n.core.test.servicemodule.spi.ServiceGreeterProvider;
+import dev.javai18n.core.test.servicepack.PackBundles;
 import dev.javai18n.core.test.servicetext.spi.messagesProvider;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -52,14 +57,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Tests a module that declares {@code provides dev.javai18n.core.AssociativeResourceBundleProvider with ...} and
- * nothing else for this library: no provider interface per base name and no {@code uses} declaration. The module is
- * defined at run time in a new module layer, from a directory that holds copies of {@link ServiceBundles} and
- * {@link ServiceGreeter} and bundle files the tests can change. The tests run on the module path only.
+ * Tests a module that provides its bundles through the JDK's provider interfaces, one for a Localizable class and one
+ * for a base name in a package that contains only bundle files, and a language pack that provides translations for
+ * the first in a module of its own. The modules are defined at run time in a new module layer, from directories that
+ * hold copies of the classes and bundle files the tests can change. The tests run on the module path only.
  */
-public class TestModuleServiceProvider
+public class TestProvidersInModuleLayer
 {
     private static final String MODULE = "servicemodule";
+
+    private static final String PACK_MODULE = "servicepack";
+
+    private static final String PACK_PACKAGE = "dev.javai18n.core.test.servicepack";
 
     private static final String CLASS_PACKAGE = "dev.javai18n.core.test.servicemodule";
 
@@ -73,12 +82,15 @@ public class TestModuleServiceProvider
     @TempDir
     private Path dir;
 
+    @TempDir
+    private Path packDir;
+
     private ClassLoader loader;
 
     /**
      * Construct the test.
      */
-    public TestModuleServiceProvider()
+    public TestProvidersInModuleLayer()
     {
     }
 
@@ -98,40 +110,60 @@ public class TestModuleServiceProvider
         write(CLASS_PACKAGE, "ServiceGreeterBundle.json", "{ \"greeting\": \"Hello\" }");
         write(CLASS_PACKAGE, "ServiceGreeterBundle_fr.json", "{ \"greeting\": \"Bonjour\" }");
         write(TEXT_PACKAGE, "messagesBundle.json", "{ \"greeting\": \"first\" }");
-        loader = defineModule(true);
+        copyClass(PackBundles.class, packDir);
+        write(packDir, PACK_PACKAGE, "ServiceGreeterBundle_de.json", "{ \"greeting\": \"Hallo\" }");
+        loader = defineModules(true, true, false);
     }
 
     /**
-     * Define the module in a new layer and return its class loader.
+     * Define the module, and optionally the language pack, in a new layer and return the module's class loader.
      *
-     * @param withProvider Whether the module declares its provider as a service.
+     * @param withProviders Whether the module provides its interfaces.
+     * @param withUses Whether the module declares {@code uses} for its interfaces.
+     * @param withPack Whether the layer also contains the language pack.
      * @return The module's class loader.
      */
-    private ClassLoader defineModule(boolean withProvider)
+    private ClassLoader defineModules(boolean withProviders, boolean withUses, boolean withPack)
     {
+        String greeterSpi = ServiceGreeterProvider.class.getPackageName();
         ModuleDescriptor.Builder builder = ModuleDescriptor.newModule(MODULE)
                 .requires("dev.javai18n.core")
                 .exports(CLASS_PACKAGE)
                 .opens(CLASS_PACKAGE, Set.of("dev.javai18n.core"))
                 .opens(TEXT_PACKAGE, Set.of("dev.javai18n.core"))
-                .exports(ServiceGreeterProvider.class.getPackageName(), Set.of("dev.javai18n.core"))
-                .exports(messagesProvider.class.getPackageName(), Set.of("dev.javai18n.core"))
-                .uses(ServiceGreeterProvider.class.getName())
-                .uses(messagesProvider.class.getName());
-        if (withProvider)
+                .exports(messagesProvider.class.getPackageName(), Set.of("dev.javai18n.core"));
+        // A language pack implements the interface, so the package is exported to every module.
+        builder = withPack ? builder.exports(greeterSpi) : builder.exports(greeterSpi, Set.of("dev.javai18n.core"));
+        if (withUses)
+        {
+            builder.uses(ServiceGreeterProvider.class.getName()).uses(messagesProvider.class.getName());
+        }
+        if (withProviders)
         {
             builder.provides(ServiceGreeterProvider.class.getName(), List.of(ServiceBundles.class.getName()));
             builder.provides(messagesProvider.class.getName(), List.of(ServiceBundles.class.getName()));
         }
+        Map<ModuleDescriptor, Path> modules = new LinkedHashMap<>();
+        modules.put(builder.build(), dir);
+        if (withPack)
+        {
+            modules.put(ModuleDescriptor.newModule(PACK_MODULE)
+                    .requires("dev.javai18n.core")
+                    .requires(MODULE)
+                    .opens(PACK_PACKAGE, Set.of("dev.javai18n.core"))
+                    .provides(ServiceGreeterProvider.class.getName(), List.of(PackBundles.class.getName()))
+                    .build(), packDir);
+        }
+        Set<String> roots = new HashSet<>();
+        modules.keySet().forEach(descriptor -> roots.add(descriptor.name()));
         ModuleLayer parent = getClass().getModule().getLayer();
-        Configuration configuration = parent.configuration()
-                .resolve(finder(builder.build()), ModuleFinder.of(), Set.of(MODULE));
+        Configuration configuration = parent.configuration().resolve(finder(modules), ModuleFinder.of(), roots);
         ModuleLayer layer = parent.defineModulesWithOneLoader(configuration, getClass().getClassLoader());
         return layer.findLoader(MODULE);
     }
 
     /**
-     * Restore the settings and clear the property and this library's cache.
+     * Restore the settings.
      */
     @AfterEach
     public void tearDown()
@@ -186,10 +218,41 @@ public class TestModuleServiceProvider
     @Test
     public void testModuleWithoutProvider() throws Exception
     {
-        loader = defineModule(false);
+        loader = defineModules(false, true, false);
         Localizable greeter = greeter(Locale.ROOT);
         assertThrows(MissingResourceException.class, greeter::getResourceBundle);
         assertThrows(MissingResourceException.class, this::text);
+    }
+
+    /**
+     * The JDK uses a module's providers for a call on its behalf only if the module declares {@code uses} for the
+     * interface, so without that declaration no bundle is found.
+     *
+     * @throws Exception if the class cannot be created.
+     */
+    @Test
+    public void testModuleWithoutUses() throws Exception
+    {
+        loader = defineModules(true, false, false);
+        Localizable greeter = greeter(Locale.ROOT);
+        assertThrows(MissingResourceException.class, greeter::getResourceBundle);
+        assertThrows(MissingResourceException.class, this::text);
+    }
+
+    /**
+     * A language pack in a module of its own provides a translation that the module doesn't have, while the module's
+     * own translations and base bundle are still found.
+     *
+     * @throws Exception if the class cannot be created.
+     */
+    @Test
+    public void testLanguagePack() throws Exception
+    {
+        loader = defineModules(true, true, true);
+        LocalizationSettings.setFallbackLocaleSource(() -> Locale.ROOT);
+        assertEquals("Hallo", greeter(Locale.GERMAN).getResourceBundle().getString("greeting"));
+        assertEquals("Bonjour", greeter(Locale.FRENCH).getResourceBundle().getString("greeting"));
+        assertEquals("Hello", greeter(Locale.JAPANESE).getResourceBundle().getString("greeting"));
     }
 
     /**
@@ -241,7 +304,12 @@ public class TestModuleServiceProvider
 
     private void copyClass(Class<?> clazz) throws IOException
     {
-        Path file = dir.resolve(clazz.getName().replace('.', '/') + ".class");
+        copyClass(clazz, dir);
+    }
+
+    private void copyClass(Class<?> clazz, Path root) throws IOException
+    {
+        Path file = root.resolve(clazz.getName().replace('.', '/') + ".class");
         Files.createDirectories(file.getParent());
         try (InputStream in = clazz.getResourceAsStream(clazz.getSimpleName() + ".class"))
         {
@@ -251,17 +319,42 @@ public class TestModuleServiceProvider
 
     private void write(String packageName, String name, String content) throws IOException
     {
-        Path file = dir.resolve(packageName.replace('.', '/')).resolve(name);
+        write(dir, packageName, name, content);
+    }
+
+    private void write(Path root, String packageName, String name, String content) throws IOException
+    {
+        Path file = root.resolve(packageName.replace('.', '/')).resolve(name);
         Files.createDirectories(file.getParent());
         Files.writeString(file, content);
     }
 
     /**
-     * A finder for the module, whose reader reads the temporary directory, so that changed files are read again.
+     * A finder for the modules, each read from its directory, so that changed files are read again.
      */
-    private ModuleFinder finder(ModuleDescriptor descriptor)
+    private static ModuleFinder finder(Map<ModuleDescriptor, Path> modules)
     {
-        ModuleReference reference = new ModuleReference(descriptor, dir.toUri())
+        Map<String, ModuleReference> references = new HashMap<>();
+        modules.forEach((descriptor, root) -> references.put(descriptor.name(), reference(descriptor, root)));
+        return new ModuleFinder()
+        {
+            @Override
+            public Optional<ModuleReference> find(String name)
+            {
+                return Optional.ofNullable(references.get(name));
+            }
+
+            @Override
+            public Set<ModuleReference> findAll()
+            {
+                return Set.copyOf(references.values());
+            }
+        };
+    }
+
+    private static ModuleReference reference(ModuleDescriptor descriptor, Path root)
+    {
+        return new ModuleReference(descriptor, root.toUri())
         {
             @Override
             public ModuleReader open()
@@ -271,15 +364,15 @@ public class TestModuleServiceProvider
                     @Override
                     public Optional<URI> find(String name)
                     {
-                        Path file = dir.resolve(name);
+                        Path file = root.resolve(name);
                         return Files.isRegularFile(file) ? Optional.of(file.toUri()) : Optional.empty();
                     }
 
                     @Override
                     public Stream<String> list() throws IOException
                     {
-                        return Files.walk(dir).filter(Files::isRegularFile)
-                                .map(file -> dir.relativize(file).toString().replace('\\', '/'));
+                        return Files.walk(root).filter(Files::isRegularFile)
+                                .map(file -> root.relativize(file).toString().replace('\\', '/'));
                     }
 
                     @Override
@@ -287,20 +380,6 @@ public class TestModuleServiceProvider
                     {
                     }
                 };
-            }
-        };
-        return new ModuleFinder()
-        {
-            @Override
-            public Optional<ModuleReference> find(String name)
-            {
-                return MODULE.equals(name) ? Optional.of(reference) : Optional.empty();
-            }
-
-            @Override
-            public Set<ModuleReference> findAll()
-            {
-                return Set.of(reference);
             }
         };
     }
