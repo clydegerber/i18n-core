@@ -64,18 +64,28 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * a server, can set the fallback locale to {@link Locale#ROOT} with
  * {@link LocalizationSettings#setFallbackLocaleSource}.</p>
  *
- * <h2>Callback registration</h2>
- * <p>On the module path, bundles are loaded through the {@link GetResourceBundleCallback} registered with
- * {@link GetResourceBundleRegistrar} for the module of each class in the hierarchy. Each module that contains
- * {@code Localizable} classes must register a singleton callback before their bundles are first loaded,
- * typically in a static block:</p>
+ * <h2>The module path</h2>
+ * <p>On the module path, each class's bundles are loaded by {@link ResourceBundle#getBundle(String, Locale, Module)}
+ * on behalf of the module that contains the class, so the JDK finds them through the
+ * {@link java.util.spi.ResourceBundleProvider} interface it derives from the class name, as its
+ * {@code ResourceBundleProvider} documentation describes. For the class {@code com.example.Invoice}, the module
+ * defines the interface {@code com.example.spi.InvoiceProvider}, implements it with a subclass of
+ * {@link AssociativeResourceBundleProvider}, and declares:</p>
  * <pre>{@code
- * static
- * {
- *     GetResourceBundleRegistrar.registerGetResourceBundleCallback(callback);
- * }
+ * exports com.example.spi to dev.javai18n.core;
+ * opens com.example to dev.javai18n.core;
+ * uses com.example.spi.InvoiceProvider;
+ * provides com.example.spi.InvoiceProvider with com.example.internal.Bundles;
  * }</pre>
- * <p>A subclass in another module needs that module's callback as well.</p>
+ * <p>The {@code opens} declaration lets the provider's superclass read the bundle files; the {@code exports} and
+ * {@code uses} declarations are what the JDK requires before it uses the providers for a call that this library
+ * makes. A class without the interface has no bundle of its own, as a class on the class path has none without
+ * bundle files. A missing {@code exports} or {@code uses} declaration is logged as a warning.</p>
+ *
+ * <p>The JDK caches the bundles. {@link ResourceBundle#clearCache(ClassLoader)} with the module's class loader
+ * removes them; {@link ResourceBundle#clearCache()} called by the application doesn't, because the JDK keeps them
+ * under this library's module, which made the call.</p>
+ *
  *
  * <p>On the class path, callbacks are not used and applications need not register one. Each class's bundle is
  * loaded with the class's own class loader and this library's {@link AssociativeResourceBundleControl}, passed
@@ -133,8 +143,6 @@ public class LocalizationDelegate implements Serializable
      * Set the current Locale for ResourceBundles provided by the object.
      *
      * @param locale The intended Locale for ResourceBundles provided by the object.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException if a callback has not been registered for the
-     *         module.
      */
     public void setBundleLocale(Locale locale)
     {
@@ -168,8 +176,6 @@ public class LocalizationDelegate implements Serializable
      * Returns the ResourceBundle for the object according to its locale.
      *
      * @return The ResourceBundle for the object according to its locale.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException if a callback has not been registered for the
-     *         module.
      */
     public ResourceBundle getResourceBundle()
     {
@@ -189,12 +195,8 @@ public class LocalizationDelegate implements Serializable
     }
 
     /**
-     * Get a NestedResourceBundle for the localizedObject and its current locale. On the module path, subclasses in
-     * different modules must ensure that a GetResourceBundleCallback from their module is registered with the
-     * GetResourceBundleRegistrar.
+     * Get a NestedResourceBundle for the localizedObject and its current locale.
      * @return A NestedResourceBundle associated with this object's class and locale.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException on the module path, if no callback has been
-     *         registered for the module.
      */
     protected NestedResourceBundle getNestedResourceBundle()
     {
@@ -234,8 +236,6 @@ public class LocalizationDelegate implements Serializable
      * @return The bundle.
      * @throws MissingResourceException if the class has no bundle for this object's locale, the fallback locale or
      *         the base bundle.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException on the module path, if no callback has been
-     *         registered for the class's module.
      */
     private ResourceBundle loadBundle(Class<?> clazz)
     {
@@ -244,8 +244,8 @@ public class LocalizationDelegate implements Serializable
     }
 
     /**
-     * Load the bundle for a class in the given locale with ResourceBundle.getBundle, which falls back to the JVM's
-     * default locale.
+     * Load the bundle for a class in the given locale. The bundle may be for another locale, such as the JVM's
+     * default locale, which {@link BundleFallback} allows for.
      *
      * @param clazz The class whose bundle is loaded.
      * @param locale The locale.
@@ -260,27 +260,19 @@ public class LocalizationDelegate implements Serializable
                     AssociativeResourceBundleControlProvider.CONTROL);
         }
         Module module = clazz.getModule();
-        GetResourceBundleCallback caller = GetResourceBundleRegistrar.getCallbackForModule(module);
-        if (null == caller)
+        if (module.isNamed())
         {
-            NoCallbackRegisteredForModuleException ex = new NoCallbackRegisteredForModuleException(module.getName());
-            if (null != I18N_LOGGER) // Defer logging until initialization is complete
-            {
-                I18N_LOGGER.log(System.Logger.Level.ERROR, "no.callback.for.module", module.getName(), ex);
-            }
-            throw ex;
+            // The JDK loads the bundle on behalf of the class's module, through the providers of the interface it
+            // derives from the class name, and caches it.
+            JdkProviders.prepare(clazz);
+            return ResourceBundle.getBundle(clazz.getName(), locale, module);
         }
-        // One might expect the following to work and eliminate the need for the callback:
-        // delegate = ResourceBundle.getBundle(clazz.getName(), getLocale(), module);
-        // That was not my experience, despite trying various combinations of "uses" and "opens" statements
-        // in module-info.java files and --add-opens and --add-reads options to the command line.
-        return caller.getResourceBundle(clazz.getName(), locale);
+        // A class on the class path while this library is on the module path.
+        return ControlProvider.forClass(clazz).getBundle(clazz.getName(), locale);
     }
 
     /**
      * Updates the ResourceBundle for the object based on its current locale.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException if a callback has not been registered for the
-     *         module.
      */
     public void updateResourceBundle()
     {

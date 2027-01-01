@@ -133,7 +133,6 @@ public class LocalizableLogger implements Localizable, System.Logger
      * Set the current Locale for ResourceBundles provided by the object.
      *
      * @param locale The intended Locale for ResourceBundles provided by the object.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException if no callback has been registered for the module.
      */
     @Override
     public void setBundleLocale(Locale locale)
@@ -160,7 +159,6 @@ public class LocalizableLogger implements Localizable, System.Logger
      * Returns the ResourceBundle for the object according to its locale.
      *
      * @return The ResourceBundle for the object according to its locale.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException if no callback has been registered for the module.
      */
     @Override
     public ResourceBundle getResourceBundle()

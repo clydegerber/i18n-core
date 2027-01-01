@@ -43,7 +43,6 @@ public interface Localizable
      * overriding it is problematic.
      *
      * @param locale The intended Locale for ResourceBundles provided by the object.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException if no callback has been registered for the module.
      */
     public void setBundleLocale(Locale locale);
 
@@ -58,7 +57,6 @@ public interface Localizable
      * Returns the ResourceBundle for the object according to its locale.
      *
      * @return The ResourceBundle for the object according to its locale.
-     * @throws dev.javai18n.core.NoCallbackRegisteredForModuleException if no callback has been registered for the module.
      */
     public ResourceBundle getResourceBundle();
 

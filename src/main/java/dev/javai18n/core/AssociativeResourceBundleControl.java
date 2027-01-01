@@ -41,7 +41,7 @@ import java.util.jar.JarEntry;
  * The control can be passed to ResourceBundle.getBundle only from the class path: the JDK throws
  * UnsupportedOperationException when a named module passes one. The JDK caches bundles by base name, locale and
  * class loader, but not by control, so a call that passes this control can be given a bundle that a plain call in
- * the same class loader loaded, and the reverse. {@link NamespaceBundleLoader} avoids both problems.
+ * the same class loader loaded, and the reverse.
  */
 public class AssociativeResourceBundleControl extends Control
 {

@@ -13,21 +13,22 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+package dev.javai18n.core.test.servicepack;
 
-package dev.javai18n.core;
+import dev.javai18n.core.AssociativeResourceBundleProvider;
+import dev.javai18n.core.test.servicemodule.spi.ServiceGreeterProvider;
 
 /**
- * An exception that is thrown if there is no GetResourceBundleCallback registered for a module.
+ * The provider of a language pack for ServiceGreeter, which reads the pack's translations from this package. The
+ * test copies this class into the pack's module, which is defined at run time in a new module layer.
  */
-public class NoCallbackRegisteredForModuleException extends RuntimeException
+public class PackBundles extends AssociativeResourceBundleProvider implements ServiceGreeterProvider
 {
-    private static final long serialVersionUID = 1L;
     /**
-     * Construct a NoCallbackRegisteredForModuleException.
-     * @param moduleName The Module which is lacking a registered callback.
+     * Construct the provider, reading from this package.
      */
-    public NoCallbackRegisteredForModuleException(String moduleName)
+    public PackBundles()
     {
-        super("No GetResourceBundleCallback registered for module " + moduleName);
+        super("Bundle", PackBundles.class.getPackageName());
     }
 }

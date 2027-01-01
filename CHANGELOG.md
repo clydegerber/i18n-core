@@ -28,21 +28,58 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   its `LocaleEventListener`s must be serializable too; a listener that is not
   makes serialization fail rather than being dropped. The bundle is not
   serialized and is loaded again when first needed.
-- `NamespaceBundleLoader`, which loads the bundles that share a base name, such
-  as `com.example.messages`, the way a `Localizable` loads its own: in any of
+- `NamespaceBundleLoader`, the base for extending the library to server
+  frameworks, which loads the bundles that share a base name, such as
+  `com.example.messages`, the way a `Localizable` loads its own: in any of
   the library's formats, from any class loader, and falling back as
   `LocalizationSettings` says. A plain `ResourceBundle.getBundle` call finds
   JSON and XML bundles only on the class path, and only when the library is on
   the application class path. This class also works in a Spring Boot
   executable jar, a web application or an application server, and on the
-  module path, where the module that contains the bundles provides their
-  provider interface and exports its package, without a `uses` declaration or
-  a `GetResourceBundleCallback`. An adapter with settings of its own can give
-  a loader its own control, for another suffix or a time to live on the class
-  path, and its own fallback locale.
+  module path, through the provider interface for the base name. An adapter
+  with settings of its own can give a loader its own control, for another
+  suffix or a time to live on the class path, and its own fallback locale.
+- An `AssociativeResourceBundleProvider(String suffix, String bundlePackage)`
+  constructor, for a language pack: a module that adds translations for the
+  bundles of another module. The provider reads bundles from the given package
+  of its own module, by the simple name of the base name, because two modules
+  in one layer can't contain the same package.
+
+### Changed
+
+- **Breaking:** on the module path, the library now loads bundles by calling
+  `ResourceBundle.getBundle(baseName, locale, module)` on behalf of the module
+  that contains them, so a module no longer registers a callback for it. A
+  module still provides its bundles through a provider interface for each
+  `Localizable` class or base name, declared with `uses` and `provides`, as the
+  JDK's `ResourceBundleProvider` documentation describes, and now also exports
+  the package of those interfaces to `dev.javai18n.core`, which the JDK requires
+  for a call on the module's behalf. The library logs a warning that names the
+  module when the `exports` or a `uses` declaration is missing. The JDK caches
+  the bundles, and `ResourceBundle.clearCache(ClassLoader)` with the module's
+  class loader removes them. Several modules can provide one interface, so
+  translations can ship in a module of their own, with the new provider
+  constructor.
+
+### Removed
+
+- `GetResourceBundleCallback`, `GetResourceBundleRegistrar`,
+  `ModuleResourceBundleCallback` and `NoCallbackRegisteredForModuleException`,
+  which the library's calls on a module's behalf replace. To migrate a module,
+  remove its callback and the code that registers it, and add
+  `exports <package>.spi to dev.javai18n.core` for each package of provider
+  interfaces. Its interfaces, providers and `uses` and `provides`
+  declarations stay as they are.
 
 ### Fixed
 
+- When the library is on the module path and an application on the class path,
+  the application's `Localizable` classes now find their bundles, in all of the
+  library's formats. The lookup looked for a callback registered for the
+  class's module and threw a `NoCallbackRegisteredForModuleException` for
+  module `null`. The library now loads the bundles from the class's class
+  loader, as on the class path, and so does `NamespaceBundleLoader` when no
+  named module defines the base name's provider interface.
 - `AssociativeResourceBundleControl` now reloads a changed bundle that is named
   with a suffix, such as `InvoiceBundle.json`, when a subclass gives cached
   bundles a time to live. It inherited the JDK's `needsReload`, which checks for
@@ -54,9 +91,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `AbstractResourceBundleProvider` does. It read them from the module that called
   `ResourceBundle.getBundle`, so on the module path it found nothing when a
   framework made the call, for example Spring's `ResourceBundleMessageSource`.
-  Calls through the callbacks registered with `GetResourceBundleRegistrar` come
-  from the provider's own module, so they are unaffected, and an instance of
-  `AssociativeResourceBundleProvider` itself still reads from the calling module.
+  An instance of `AssociativeResourceBundleProvider` itself still reads from the
+  calling module.
 - On the module path, `AssociativeResourceBundleProvider` now finds the same
   bundles as `AssociativeResourceBundleControl` does on the class path. It tried
   only its own suffix. It now also tries the default suffix, `Bundle`, and the
